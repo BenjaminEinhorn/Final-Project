@@ -1,0 +1,69 @@
+"""Application configuration. All secrets live in environment variables (see .env.example)."""
+from __future__ import annotations
+
+import json
+import os
+import secrets
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")  # optional: loads project .env when present
+DATA_DIR = Path(os.getenv("VR_DATA_DIR", BASE_DIR / "data"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _secret_key() -> str:
+    """Use VR_SECRET_KEY if set; otherwise generate and persist one for stable sessions."""
+    env = os.getenv("VR_SECRET_KEY")
+    if env:
+        return env
+    keyfile = DATA_DIR / "secret_key"
+    if keyfile.exists():
+        return keyfile.read_text().strip()
+    key = secrets.token_hex(32)
+    keyfile.write_text(key)
+    os.chmod(keyfile, 0o600)
+    return key
+
+
+# --- Core ---
+SECRET_KEY: str = _secret_key()
+COOKIE_NAME: str = os.getenv("VR_COOKIE_NAME", "vr_session")
+SESSION_MAX_AGE: int = int(os.getenv("VR_SESSION_MAX_AGE", "604800"))  # 7 days
+SECURE_COOKIES: bool = os.getenv("VR_SECURE_COOKIES", "false").lower() == "true"  # set true behind HTTPS
+DATABASE_URL: str = os.getenv("VR_DATABASE_URL", f"sqlite:///{DATA_DIR / 'visitready.db'}")
+MAX_UPLOAD_MB: int = int(os.getenv("VR_MAX_UPLOAD_MB", "10"))
+MIN_PASSWORD_LEN: int = int(os.getenv("VR_MIN_PASSWORD_LEN", "10"))
+
+# --- LLM endpoints (OpenAI-compatible; class course servers by default) ---
+LLM_CHAT_BASE_URL: str = os.getenv("LLM_CHAT_BASE_URL", "http://dobolyi.com:9000/v1")
+LLM_CHAT_MODEL: str = os.getenv("LLM_CHAT_MODEL", "DeepSeek-V4-Flash-0731")
+LLM_CHAT_API_KEY: str = os.getenv("LLM_CHAT_API_KEY", "")
+
+LLM_VISION_BASE_URL: str = os.getenv("LLM_VISION_BASE_URL", "http://dobolyi.com:9001/v1")
+LLM_VISION_MODEL: str = os.getenv("LLM_VISION_MODEL", "cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit")
+LLM_VISION_API_KEY: str = os.getenv("LLM_VISION_API_KEY", "")
+LLM_VISION_THINKING_OFF: bool = os.getenv("LLM_VISION_THINKING_OFF", "true").lower() == "true"
+
+LLM_EMBED_BASE_URL: str = os.getenv("LLM_EMBED_BASE_URL", "http://dobolyi.com:9002")
+LLM_EMBED_MODEL: str = os.getenv("LLM_EMBED_MODEL", "nvidia/Nemotron-3-Embed-1B-BF16")
+LLM_EMBED_API_KEY: str = os.getenv("LLM_EMBED_API_KEY", "")
+LLM_EMBED_DIM: int = int(os.getenv("LLM_EMBED_DIM", "2048"))
+
+LLM_RERANK_BASE_URL: str = os.getenv("LLM_RERANK_BASE_URL", "http://dobolyi.com:9004")
+LLM_RERANK_MODEL: str = os.getenv("LLM_RERANK_MODEL", "Qwen3-VL-Reranker-2B")
+LLM_RERANK_API_KEY: str = os.getenv("LLM_RERANK_API_KEY", "")
+RERANK_ENABLED: bool = os.getenv("VR_RERANK_ENABLED", "false").lower() == "true"
+
+# --- Timeouts (ms) ---
+LLM_TIMEOUT_S: float = float(os.getenv("LLM_TIMEOUT_S", "120"))
+
+
+def vision_chat_kwargs() -> dict[str, Any] | None:
+    raw = os.getenv("VR_VISION_CHAT_TEMPLATE_KWARGS")
+    if raw:
+        return json.loads(raw)
+    return {"enable_thinking": False} if LLM_VISION_THINKING_OFF else None

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Visit Ready{% endblock %}
+{% block content %}
+<div class="flex items-start justify-between mb-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Your dashboard</h1>
+    <p class="text-slate-500 text-sm mt-0.5">A calm, organized view of your health history.</p>
+  </div>
+  <a href="/chat" class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm transition">Ask your records</a>
+</div>
+
+{% set ns = namespace(pending=0) %}
+{% for r in pending %}{% set ns.pending = ns.pending + 1 %}{% endfor %}
+
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+    <div class="text-slate-400 text-xs font-medium uppercase tracking-wide">Confirmed records</div>
+    <div class="text-3xl font-bold text-slate-900 mt-1">{{ stats.records }}</div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+    <div class="text-slate-400 text-xs font-medium uppercase tracking-wide">Awaiting review</div>
+    <div class="text-3xl font-bold text-slate-900 mt-1">{{ ns.pending }}</div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+    <div class="text-slate-400 text-xs font-medium uppercase tracking-wide">Storage used</div>
+    <div class="text-3xl font-bold text-slate-900 mt-1">{{ stats.storage_kb }} <span class="text-base font-medium text-slate-400">KB</span></div>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+  <div class="lg:col-span-2">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+      <h2 class="font-semibold text-slate-900 mb-1">Add a record</h2>
+      <p class="text-sm text-slate-500 mb-4">PDF, image, or scan — up to 10 MB. Synthetic data only in this prototype.</p>
+      <form method="post" action="/upload" enctype="multipart/form-data" class="space-y-3" id="upload-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label id="dropzone" class="block rounded-xl border-2 border-dashed border-teal-300 bg-teal-50/50 hover:bg-teal-50 transition cursor-pointer px-4 py-8 text-center">
+          <span class="text-teal-600 font-semibold text-sm block">Drop file or click to select</span>
+          <span class="text-slate-400 text-xs mt-1 block" id="dz-name">PDF · JPG · PNG</span>
+          <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required class="hidden">
+        </label>
+        <button class="w-full rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2.5 text-sm shadow-sm transition">Upload &amp; extract</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="lg:col-span-3 space-y-4">
+    {% if ns.pending %}
+    <div>
+      <h2 class="font-semibold text-slate-900 mb-2 flex items-center gap-2">
+        Needs your review
+        <span class="rounded-full bg-amber-100 text-amber-700 text-xs font-semibold px-2 py-0.5">{{ ns.pending }}</span>
+      </h2>
+      {% for r in pending %}
+      <a href="/records/{{ r.id }}/review" class="block bg-white rounded-xl border border-amber-200 shadow-sm p-4 mb-3 hover:border-amber-300 transition">
+        <div class="flex items-center justify-between">
+          <div class="font-medium text-slate-800">{{ r.original_name }}</div>
+          <span class="text-xs text-amber-600 font-medium">AI extracted — confirm it</span>
+        </div>
+        <div class="text-slate-400 text-xs mt-1">Uploaded {{ r.created_at.strftime('%b %d, %Y') }} · {{ (r.size_bytes/1024)|round(1) }} KB</div>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <h2 class="font-semibold text-slate-900 mb-2">Your records</h2>
+    {% if confirmed %}
+    <div class="space-y-3">
+      {% for r in confirmed %}
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex items-center gap-4">
+        <span class="grid place-items-center w-10 h-10 rounded-lg {% if r.record_type=='lab' %}bg-sky-50 text-sky-600{% elif r.record_type=='imaging' %}bg-indigo-50 text-indigo-600{% elif r.record_type=='prescription' %}bg-rose-50 text-rose-600{% else %}bg-slate-100 text-slate-500{% endif %} font-semibold text-sm">
+          {{ {'lab':'L','imaging':'I','prescription':'Rx','vaccine':'V','visit':'V','other':'D'}.get(r.record_type,'D') }}
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="font-medium text-slate-800 truncate">{{ r.original_name }}</div>
+          <div class="text-xs text-slate-400">{{ r.record_type|capitalize }} · {{ r.doc_date or 'date unknown' }}{% if r.provider %} · {{ r.provider }}{% endif %}</div>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <a href="/records/{{ r.id }}/file" class="text-slate-500 hover:text-teal-600 font-medium">View</a>
+          <a href="/timeline#rec-{{ r.id }}" class="text-slate-500 hover:text-teal-600 font-medium">Timeline</a>
+          <form method="post" action="/records/{{ r.id }}/delete" onsubmit="return confirm('Delete this record?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="text-rose-400 hover:text-rose-600 font-medium">Delete</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="bg-white rounded-xl border border-slate-200 p-8 text-center shadow-sm">
+      <div class="text-3xl mb-2">🩺</div>
+      <p class="text-slate-500 text-sm">No confirmed records yet. Upload your first document on the left.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

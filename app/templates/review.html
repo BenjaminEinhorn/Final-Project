@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Review extraction · Visit Ready{% endblock %}
+{% block content %}
+<div class="max-w-3xl">
+  <a href="/dashboard" class="text-sm text-slate-400 hover:text-slate-600">← Dashboard</a>
+  <h1 class="text-2xl font-bold text-slate-900 mt-2 mb-1">Review the AI extraction</h1>
+  <p class="text-slate-500 text-sm mb-6">
+    The model read <b class="text-slate-700">{{ rec.original_name }}</b> and pulled out the fields below.
+    Confirm or correct them — your records are only searchable once you confirm.
+  </p>
+
+  {% if rec.status != "confirmed" %}
+  <div class="rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-sm px-4 py-3 mb-6">
+    This record is <b>awaiting your review</b>. Nothing about it is searchable until you confirm.
+  </div>
+  {% else %}
+  <div class="rounded-lg bg-teal-50 border border-teal-200 text-teal-700 text-sm px-4 py-3 mb-6">
+    This record is confirmed and included in your timeline and chat.
+  </div>
+  {% endif %}
+
+  <form method="post" action="/records/{{ rec.id }}/confirm" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="sm:col-span-2">
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Title</label>
+        <input name="title" value="{{ extracted.get('title') or rec.original_name }}" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Record type</label>
+        <select name="record_type" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+          {% for t in ['lab','imaging','prescription','visit','vaccine','invoice','other'] %}
+          <option value="{{ t }}" {% if (extracted.get('record_type') or 'other') == t %}selected{% endif %}>{{ t|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Date (YYYY-MM-DD)</label>
+        <input name="doc_date" value="{{ extracted.get('doc_date') or '' }}" placeholder="2026-09-01" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+      </div>
+      <div class="sm:col-span-2">
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Provider / facility</label>
+        <input name="provider" value="{{ extracted.get('provider') or '' }}" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Medications (comma separated)</label>
+        <input name="medications" value="{{ extracted.get('medications')|join(', ') }}" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Diagnoses (comma separated)</label>
+        <input name="diagnoses" value="{{ extracted.get('diagnoses')|join(', ') }}" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+      </div>
+      <div class="sm:col-span-2">
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Notes</label>
+        <textarea name="notes" rows="3" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">{{ extracted.get('notes') or '' }}</textarea>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3 pt-2">
+      <button class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-5 py-2.5 shadow-sm transition">Confirm record</button>
+      <a href="/records/{{ rec.id }}/file" class="text-sm text-slate-500 hover:text-teal-600 font-medium">View original file</a>
+    </div>
+  </form>
+
+  <form method="post" action="/records/{{ rec.id }}/re-extract" class="mt-4 inline-block">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="text-sm text-slate-400 hover:text-teal-600">Re-run AI extraction</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Create account · Visit Ready{% endblock %}
+{% block full %}
+<div class="min-h-screen flex items-center justify-center p-8 bg-gradient-to-br from-teal-50 via-white to-sky-50">
+  <div class="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
+    <div class="flex items-center gap-2.5 mb-6">
+      <span class="grid place-items-center w-9 h-9 rounded-xl bg-gradient-to-br from-teal-500 to-sky-600 text-white font-bold">V</span>
+      <span class="font-semibold text-lg text-slate-900">Visit Ready</span>
+    </div>
+    <h2 class="text-2xl font-bold text-slate-900">Create your account</h2>
+    <p class="text-slate-500 text-sm mt-1 mb-6">Your records stay private to you.</p>
+    {% if error and error != "taken" %}
+    <div class="mb-4 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm px-3.5 py-2.5">{{ error }}</div>
+    {% elif error == "taken" %}
+    <div class="mb-4 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm px-3.5 py-2.5">That email is already registered — <a class="underline" href="/login">sign in</a>.</div>
+    {% endif %}
+    <form method="post" action="/signup" class="space-y-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Email</label>
+        <input name="email" type="email" required class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40" placeholder="you@example.com">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Password <span class="text-slate-400 font-normal">(min 10 chars, at least one digit or symbol)</span></label>
+        <input name="password" type="password" required minlength="10" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40" placeholder="••••••••••">
+      </div>
+      <button class="w-full rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2.5 text-sm shadow-sm transition">Create account</button>
+    </form>
+    <p class="text-sm text-slate-500 mt-5 text-center">Already have one? <a href="/login" class="text-teal-600 font-medium hover:underline">Sign in</a></p>
+  </div>
+</div>
+{% endblock %}

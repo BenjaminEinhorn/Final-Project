@@ -1,0 +1,12 @@
+/* Visit Ready — small custom styles on top of Tailwind */
+html { scroll-behavior: smooth; }
+
+#dropzone.dragover { border-color: #0f766e; }
+
+#chat-log { max-height: 55vh; overflow-y: auto; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+a { transition: color .12s ease; }

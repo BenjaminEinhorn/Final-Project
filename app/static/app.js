@@ -16,6 +16,16 @@
     return node;
   }
 
+  /* safe light markdown: escape HTML first, then format **bold** and *italic* */
+  function mdLight(text) {
+    var s = String(text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+      .replace(/\n/g, "<br>");
+    return s;
+  }
+
   /* ---------------- upload dropzone ---------------- */
   var dz = document.getElementById("dropzone");
   if (dz) {
@@ -44,8 +54,9 @@
     function bubble(role, text, citations) {
       var wrap = el("div", role === "user" ? "flex justify-end" : "flex justify-start");
       var inner = el("div", role === "user"
-        ? "max-w-[80%] bg-teal-600 text-white rounded-2xl rounded-br-sm px-4 py-3 text-sm shadow-sm whitespace-pre-wrap"
-        : "max-w-[90%] bg-white border border-slate-200 rounded-2xl rounded-bl-sm px-4 py-3 text-sm text-slate-700 shadow-sm whitespace-pre-wrap", text);
+        ? "max-w-[80%] bg-teal-600 text-white rounded-2xl rounded-br-sm px-4 py-3 text-sm shadow-sm"
+        : "max-w-[90%] bg-white border border-slate-200 rounded-2xl rounded-bl-sm px-4 py-3 text-sm text-slate-700 shadow-sm");
+      inner.innerHTML = mdLight(text);
       if (citations && citations.length) {
         var row = el("div", "flex flex-wrap gap-2 mt-2.5");
         citations.forEach(function (c) {
@@ -105,7 +116,7 @@
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (loadingEl) loadingEl.classList.add("hidden");
-        targetEl.textContent = d.explanation || "No explanation returned.";
+        targetEl.innerHTML = mdLight(d.explanation || "No explanation returned.");
         targetEl.classList.remove("hidden");
       })
       .catch(function () {

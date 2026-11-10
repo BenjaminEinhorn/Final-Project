@@ -226,3 +226,13 @@ def test_emergency_lockscreen(client: TestClient):
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"
     r = client.get("/emergency/wallpaper.png?size=wrong")
     assert r.status_code == 400
+    # QR-only view + PNGs
+    r = client.get("/emergency/qr")
+    assert r.status_code == 200 and "Save square PNG" in r.text
+    r = client.get("/emergency/qr-only.png?size=square")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert len(r.content) > 10_000
+    r = client.get("/emergency/qr-only.png?size=tall")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    r = client.get("/emergency/qr-only.png?size=wide")
+    assert r.status_code == 400

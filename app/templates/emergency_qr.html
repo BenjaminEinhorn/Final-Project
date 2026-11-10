@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Emergency QR · Visit Ready{% endblock %}
+{% block full %}
+<div class="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6">
+  <div class="text-center text-slate-400 text-xs mb-4">
+    Show this — ER staff scan it and get the full card. Expires in 24 h. No wallpaper changes needed.
+  </div>
+  <img src="/emergency/qr.png?full=1" alt="Emergency QR" class="w-[min(80vw,420px)] rounded-2xl bg-white p-3">
+  <div class="mt-4 flex gap-3">
+    <button id="print-card" class="rounded-lg bg-slate-800 border border-slate-600 text-slate-200 text-sm font-semibold px-4 py-2">Print</button>
+    <a href="/emergency/qr-only.png?size=square" download class="rounded-lg bg-teal-600 text-white text-sm font-semibold px-4 py-2">Save square PNG</a>
+    <a href="/emergency/qr-only.png?size=tall" download class="rounded-lg bg-teal-700 text-white text-sm font-semibold px-4 py-2">Save phone-tall PNG</a>
+    <a href="/emergency/lockscreen" class="rounded-lg border border-slate-700 text-slate-400 text-sm font-medium px-4 py-2">← Back</a>
+  </div>
+  <div class="text-[10px] text-slate-600 mt-4">Scanning works from this screen or from the saved PNG — keep it in Photos, print it, or put it anywhere.</div>
+</div>
+{% endblock %}

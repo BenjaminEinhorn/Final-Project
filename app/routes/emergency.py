@@ -266,6 +266,74 @@ async def emergency_lockscreen(request: Request, db: Session = Depends(get_db)):
                 full_link=_public_url(request, token), data=data)
 
 
+def _qr_only_png(user: User, size: str = "square") -> bytes:
+    """Just the QR (+ tiny label) on white — for showing/printing without touching the wallpaper.
+
+    square: 1200x1200 · tall: 1080x1920 (phone-screen ratio, lock-screen-adjacent without replacing it).
+    """
+    from PIL import Image, ImageDraw, ImageFont
+
+    W, H = (1200, 1200) if size == "square" else (1080, 1920)
+    token = security.make_emergency_token(user.id)
+    url = _wallpaper_base_default(user, token)
+
+    # ~82% of the width as QR
+    qr_w = int(W * 0.82)
+    qr = __import__("qrcode").QRCode(border=2, box_size=10)
+    qr.add_data(url)
+    qr.make(fit=True)
+    qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+    scale = qr_w / qr_img.size[0]
+    qr_img = qr_img.resize((qr_w, int(qr_img.size[1] * scale)), Image.LANCZOS)
+
+    img = Image.new("RGB", (W, H), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    qx, qy = (W - qr_w) // 2, int(H * 0.10)
+    img.paste(qr_img, (qx, qy))
+
+    try:
+        f = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", int(W * 0.045))
+        f2 = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", int(W * 0.028))
+    except Exception:
+        f = f2 = ImageFont.load_default()
+    d.text((W // 2, qy + qr_img.size[1] + int(H * 0.045)), "EMERGENCY CARD — SCAN ME",
+           font=f, fill=(15, 23, 42), anchor="ma")
+    name = user.display_name or user.email.split("@")[0]
+    d.text((W // 2, qy + qr_img.size[1] + int(H * 0.11)),
+           f"{name} · Blood {user.blood_type or '—'}" + (f" · {user.allergies or ''}" if user.allergies else ""),
+           font=f2, fill=(100, 116, 139), anchor="ma")
+    d.text((W // 2, H - int(H * 0.06)),
+           "Visit Ready · synthetic demo · expires 24 h", font=f2, fill=(148, 163, 184), anchor="ma")
+
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+@router.get("/emergency/qr-only.png")
+async def emergency_qr_only(request: Request, size: str = "square", db: Session = Depends(get_db)):
+    """QR-only image (square or phone-tall) — show, print, or save without replacing wallpaper."""
+    uid = security.require_user(request)
+    user = db.get(User, uid)
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    if size not in ("square", "tall"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "size must be square or tall")
+    png = _qr_only_png(user, size)
+    return Response(content=png, media_type="image/png",
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/emergency/qr", response_class=HTMLResponse)
+async def emergency_qr_view(request: Request, db: Session = Depends(get_db)):
+    """QR-only fullscreen view — the whole screen is just the code."""
+    uid = security.require_user(request)
+    user = db.get(User, uid)
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return _tpl(request, "emergency_qr.html")
+
+
 @router.get("/e/{token}", response_class=HTMLResponse)
 async def emergency_view(token: str, request: Request, db: Session = Depends(get_db)):
     """Public read-only card for ER staff — no login, expires, audit-logged."""

@@ -15,8 +15,11 @@ from app import config, llm, security, storage
 from app.db import Chunk, Record, SessionLocal
 from app.routes.records import _reindex_chunks, _text_for_rag
 
-EMAIL = "demo@visitready.local"
-PASSWORD = "demo-pass-123"
+import os
+
+EMAIL = os.getenv("SEED_EMAIL", "demo@visitready.local")
+PASSWORD = os.getenv("SEED_PASSWORD", "demo-pass-123")
+CARD_NAME = os.getenv("SEED_NAME", "Alex Morgan")
 
 
 SYNTH = "SYNTHETIC RESEARCH DATA — NOT A REAL MEDICAL RECORD"
@@ -90,7 +93,7 @@ async def main() -> None:
             user = User(email=EMAIL, password_hash=security.hash_password(PASSWORD))
             db.add(user)
         # emergency card profile (synthetic)
-        user.display_name = "Alex Morgan"
+        user.display_name = CARD_NAME
         user.blood_type = "O+"
         user.allergies = "Penicillin"
         user.emergency_contact_name = "Jordan Morgan"

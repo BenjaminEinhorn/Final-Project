@@ -121,7 +121,7 @@ Deadline plan: **finish stretch code by week 1, wrap submission assets by week 2
   store; restart policy.
 - Acceptance: clean signup → upload → chat works from a phone on a different network;
   PDF render path confirmed working server-side (pymupdf).
-- Deps: none (repo is pushable). Est. 2–4 h.
+- Deps: none (repo is pushable).
 
 ### Task 2 — Visit-prep brief (stretch feature) → **Luis Alvarez**
 - Deliverable: on any confirmed record (or "prepare" flow): pick provider type + reason
@@ -130,13 +130,12 @@ Deadline plan: **finish stretch code by week 1, wrap submission assets by week 2
   entry from dashboard/timeline; print/share.
 - Acceptance: 2 new tests; brief answers cite the records it uses; disclaimer present.
 - Deps: read `app/llm.py`, `app/routes/records.py` first (patterns to reuse).
-  Est. 3–5 h.
 
 ### Task 3 — Timeline filters + key-value highlights → **Jacob Appel**
 - Deliverable: timeline search + filter by type/date; highlight extracted key_values
   on each entry (data already in `record.extracted_json['key_values']`).
 - Acceptance: filtering is URL-shareable (`/timeline?type=lab`); 2 new tests.
-- Deps: none. Est. 3–5 h.
+- Deps: none.
 
 ### Task 4 — At-rest encryption + security review → **Vicente Sutil** (security owner)
 - Deliverable: per-user envelope-key encryption for uploaded files (recommend
@@ -144,7 +143,7 @@ Deadline plan: **finish stretch code by week 1, wrap submission assets by week 2
   read path; update SECURITY.md threat model; re-run full test suite.
 - Acceptance: stored files are ciphertext (verify bytes), downloads still work for
   old+new records, 12+ tests green, SECURITY.md updated.
-- Deps: read `app/storage.py` + `SECURITY.md` first. Est. 4–6 h.
+- Deps: read `app/storage.py` + `SECURITY.md` first.
 
 ### Task 5 — Submission pack: deck refresh + clean demo + final docs → **Jose Gonzalez**
 - Deliverable: refresh `demo/VisitReady_Demo_Deck.pptx` with emergency-card +

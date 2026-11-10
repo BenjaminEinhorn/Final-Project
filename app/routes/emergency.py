@@ -59,6 +59,134 @@ def _qr_png(url: str) -> bytes:
     return buf.getvalue()
 
 
+def _wallpaper_png(user: User, data: dict, size: str = "iphone") -> bytes:
+    """Render a real phone wallpaper with the emergency card, clock zone kept clear.
+
+    iPhone: 1290x2796 (3x) · Android: 1080x2400. The top band is left dark and
+    sparse so the OS clock/status stay legible.
+    """
+    from PIL import Image, ImageDraw, ImageFont
+
+    W, H = (1290, 2796) if size == "iphone" else (1080, 2400)
+    font_paths = [
+        ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf"),
+        ("/System/Library/Fonts/Supplemental/Helvetica.ttc", None),
+    ]
+
+    def font(bold: bool, px: int) -> ImageFont.FreeTypeFont:
+        for bold_p, reg_p in font_paths:
+            try:
+                return ImageFont.truetype(bold_p if bold else (reg_p or bold_p), px)
+            except Exception:
+                continue
+        return ImageFont.load_default()
+
+    # vertical gradient: slate-950 -> teal-950-ish
+    top = (2, 6, 23)
+    bot = (3, 32, 32)
+    img = Image.new("RGB", (W, H))
+    px_map = img.load()
+    for y in range(H):
+        t = y / (H - 1)
+        r = int(top[0] + (bot[0] - top[0]) * t)
+        g = int(top[1] + (bot[1] - top[1]) * t)
+        b = int(top[2] + (bot[2] - top[2]) * t)
+        for x in range(0, W, 4):
+            px_map[x, y] = (r, g, b)
+            if x + 1 < W:
+                px_map[x + 1, y] = (r, g, b)
+    img = img.resize((W, H))
+    d = ImageDraw.Draw(img)
+
+    accent = (96, 165, 250)
+    white = (248, 250, 252)
+    muted = (148, 163, 184)
+    rose = (251, 113, 133)
+
+    # header — kept BELOW the clock/Dynamic-Island zone (~top 13% stays clear)
+    d.text((W // 2, int(H * 0.14)), "EMERGENCY HEALTH CARD", font=font(True, 54), fill=accent, anchor="ma")
+    d.text((W // 2, int(H * 0.14) + 78), "scan the QR for the full card", font=font(False, 34), fill=muted, anchor="ma")
+
+    # QR from the current link (same HMAC token as the page)
+    token = security.make_emergency_token(user.id)
+    url = _wallpaper_base_default(user, token)
+    qr_img = _qr_image(url, box=18)
+    qr_w, qr_h = qr_img.size
+    qr_scale = int(W * 0.46) / qr_w
+    nw, nh = int(qr_w * qr_scale), int(qr_h * qr_scale)
+    qr_img = qr_img.resize((nw, nh), Image.LANCZOS)
+    qx, qy = (W - nw) // 2, int(H * 0.205)
+    pad = 36
+    d.rounded_rectangle([qx - pad, qy - pad, qx + nw + pad, qy + nh + pad], radius=44, fill=(255, 255, 255))
+    img.paste(qr_img, (qx, qy))
+
+    # identity
+    name = (user.display_name or user.email.split("@")[0]).strip()
+    d.text((W // 2, qy + nh + pad + 46), name, font=font(True, 92), fill=white, anchor="ma")
+    sub = "Blood type " + (user.blood_type or "—") + ("  ·  " + user.preferred_hospital if user.preferred_hospital else "")
+    d.text((W // 2, qy + nh + pad + 180), sub, font=font(False, 40), fill=muted, anchor="ma")
+
+    # allergies chip
+    next_y = qy + nh + pad + 280
+    if user.allergies:
+        d.rounded_rectangle([W // 2 - 320, next_y, W // 2 + 320, next_y + 96], radius=48,
+                            fill=(76, 5, 25), outline=(190, 18, 60), width=4)
+        d.text((W // 2, next_y + 48), "⚠  " + user.allergies, font=font(True, 40), fill=rose, anchor="lm")
+        next_y += 140
+
+    # meds + conditions chips row
+    chip_y = next_y + 20
+    meds = " · ".join(list(data["medications"])[:2])
+    dxs = " · ".join(list(data["conditions"])[:2])
+    chips = ([f"Medications: {meds}"] if meds else []) + ([f"Conditions: {dxs}"] if dxs else [])
+    for i, chip in enumerate(chips):
+        y = chip_y + i * 66
+        d.text((W // 2, y), chip, font=font(False, 36), fill=white, anchor="ma")
+
+    # emergency contact footer — lifted above the home-indicator zone
+    contact = " ".join(filter(None, [user.emergency_contact_name, user.emergency_contact_phone]))
+    d.text((W // 2, H - 330), "Emergency contact: " + (contact or "—"), font=font(False, 34), fill=muted, anchor="ma")
+    d.text((W // 2, H - 245), "Visit Ready · synthetic demo · QR expires in 24 h", font=font(False, 28), fill=muted, anchor="ma")
+
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+_config_wall_base: str = ""
+
+
+def _qr_image(url: str, box: int = 18):
+    import qrcode
+
+    qr = qrcode.QRCode(border=2, box_size=box)
+    qr.add_data(url)
+    qr.make(fit=True)
+    return qr.make_image(fill_color="black", back_color="white").convert("RGB")
+
+
+def _wallpaper_base_default(user: User, token: str) -> str:
+    base = getattr(config, "PUBLIC_BASE_URL", "") or ""
+    if base:
+        return base.rstrip("/") + f"/e/{token}"
+    return f"http://127.0.0.1:8000/e/{token}"
+
+
+@router.get("/emergency/wallpaper.png")
+async def emergency_wallpaper(request: Request, size: str = "iphone", db: Session = Depends(get_db)):
+    """Generated lock-screen wallpaper at phone resolution (clock zone kept clear)."""
+    uid = security.require_user(request)
+    user = db.get(User, uid)
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    if size not in ("iphone", "android"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "size must be iphone or android")
+    data = _card_data(db, user)
+    png = _wallpaper_png(user, data, size)
+    return Response(content=png, media_type="image/png",
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
 def _public_url(request: Request, token: str) -> str:
     return str(request.base_url).rstrip("/") + f"/e/{token}"
 

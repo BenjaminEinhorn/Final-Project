@@ -218,5 +218,11 @@ def test_emergency_lockscreen(client: TestClient):
     signup(client, "lock@b.com")
     r = client.get("/emergency/lockscreen")
     assert r.status_code == 200 and "Screenshot this screen" in r.text
-    r = client.get("/emergency/lockscreen", headers={})
-    assert r.status_code in (200, 302)
+    # generated wallpapers
+    r = client.get("/emergency/wallpaper.png")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert len(r.content) > 50_000, "wallpaper png suspiciously small"
+    r = client.get("/emergency/wallpaper.png?size=android")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    r = client.get("/emergency/wallpaper.png?size=wrong")
+    assert r.status_code == 400

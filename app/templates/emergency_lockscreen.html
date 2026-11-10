@@ -69,6 +69,26 @@
     Screenshot: iPhone → side button + volume up · Android → power + volume down.
     Then Settings → Wallpaper → choose this photo.
   </div>
+
+  <div class="w-[340px] mt-6 print:hidden">
+    <div class="rounded-2xl bg-white/5 border border-white/10 p-4">
+      <div class="text-slate-200 font-semibold text-sm mb-1">Or download a ready wallpaper</div>
+      <p class="text-slate-400 text-xs mb-3">Rendered at your phone's full resolution — the top stays clear for the clock.</p>
+      <div class="flex gap-2">
+        <a href="/emergency/wallpaper.png" class="rounded-lg bg-teal-600 text-white text-xs font-semibold px-3 py-2">iPhone wallpaper</a>
+        <a href="/emergency/wallpaper.png?size=android" class="rounded-lg bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-2">Android wallpaper</a>
+      </div>
+    </div>
+
+    <div class="rounded-2xl bg-white/5 border border-white/10 p-4 mt-3">
+      <div class="text-slate-200 font-semibold text-sm mb-1">Native lock-screen (no QR needed)</div>
+      <p class="text-slate-400 text-xs mb-2">Apps can't write to the system lock screen — but the OS has a built-in slot:</p>
+      <div class="text-slate-300 text-xs space-y-1.5">
+        <div><b class="text-slate-100">iPhone:</b> Health app → Medical ID → Edit · Show when locked → add name, blood type O+, allergies, emergency contact. Accessible: lock screen → Emergency → Medical ID.</div>
+        <div><b class="text-slate-100">Android:</b> Settings → Safety &amp; emergency → Medical information → fill in the same fields (reachable from the lock screen's emergency button).</div>
+      </div>
+    </div>
+  </div>
   <div class="sr-only print:block text-xs text-slate-700">Full card link: {{ full_link }}</div>
 </div>
 {% endblock %}

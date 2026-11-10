@@ -22,6 +22,7 @@ from . import config, security
 from .db import SessionLocal, init_db
 from .routes import auth as auth_routes
 from .routes import chat as chat_routes
+from .routes import emergency as emergency_routes
 from .routes import pages as page_routes
 from .routes import records as record_routes
 
@@ -54,6 +55,7 @@ app.include_router(page_routes.router)
 app.include_router(auth_routes.router)
 app.include_router(record_routes.router)
 app.include_router(chat_routes.router)
+app.include_router(emergency_routes.router)
 
 
 # ---------------------------------------------------------------- middleware ---

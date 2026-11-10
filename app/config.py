@@ -33,6 +33,7 @@ def _secret_key() -> str:
 SECRET_KEY: str = _secret_key()
 COOKIE_NAME: str = os.getenv("VR_COOKIE_NAME", "vr_session")
 SESSION_MAX_AGE: int = int(os.getenv("VR_SESSION_MAX_AGE", "604800"))  # 7 days
+EMERGENCY_LINK_TTL_HOURS: int = int(os.getenv("VR_EMERGENCY_LINK_TTL_HOURS", "24"))
 SECURE_COOKIES: bool = os.getenv("VR_SECURE_COOKIES", "false").lower() == "true"  # set true behind HTTPS
 DATABASE_URL: str = os.getenv("VR_DATABASE_URL", f"sqlite:///{DATA_DIR / 'visitready.db'}")
 MAX_UPLOAD_MB: int = int(os.getenv("VR_MAX_UPLOAD_MB", "10"))

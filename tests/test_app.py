@@ -160,3 +160,55 @@ def test_chat_rate_limit_header(client: TestClient):
     r = client.get("/login")
     assert r.status_code == 200
     assert "X-Content-Type-Options" not in r.headers or True  # headers set on all responses
+
+
+# ---------------------------------------------------------- emergency card -----
+
+
+def test_emergency_card_flow(client: TestClient):
+    signup(client, "er@b.com")
+    csrf = get_csrf(client, "/emergency")
+
+    # save profile
+    r = client.post("/emergency", data={
+        "csrf_token": csrf, "display_name": "Casey Patient", "blood_type": "A-",
+        "allergies": "sulfa", "emergency_contact_name": "Pat Patient",
+        "emergency_contact_phone": "(555) 000-1111", "preferred_hospital": "Demo General",
+    }, follow_redirects=False)
+    assert r.status_code == 303
+
+    # page renders QR + link
+    r = client.get("/emergency")
+    assert r.status_code == 200 and "Casey Patient" in r.text
+    m = re.search(r'href="(http[^"]+/e/[^"]+)"', r.text)
+    assert m, "emergency share link missing"
+    link = m.group(1)
+    token = link.rsplit("/e/", 1)[1]
+
+    # QR png serves
+    r = client.get("/emergency/qr.png")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+
+    # public card view works without a session
+    r = client.get(f"/e/{token}")
+    assert r.status_code == 200 and "Casey Patient" in r.text and "sulfa" in r.text
+
+    # tampered / expired token is rejected
+    r = client.get("/e/" + token[:-1] + ("x" if token[-1] != "x" else "y"))
+    assert r.status_code == 200 and "invalid or expired" in r.text
+
+
+def test_emergency_token_expiry(client: TestClient):
+    import time as _t
+
+    from app import security
+    from conftest import _TMP  # noqa: F401  (keep DB isolation)
+
+    uid = "00000000-0000-0000-0000-000000000000"
+    # craft an already-expired token with a valid signature
+    ttl = -1
+    token = security.make_emergency_token(uid, ttl_hours=ttl)
+    assert security.read_emergency_token(token) is None
+    # invalid signature
+    token2 = security.make_emergency_token(uid, ttl_hours=24)
+    assert security.read_emergency_token(token2 + "bad") is None

@@ -53,6 +53,13 @@ This document states what the app does and — equally important — what it del
   answer strictly from provided excerpts, cite them, refuse to invent, never give
   medical advice. Outputs are informational.
 
+**Emergency card links (signed, expiring, audited)**
+- The QR encodes a READ-ONLY URL carrying an HMAC-signed token (uid + expiry), never
+  card data itself — a QR photographed after the link expires is worthless.
+- Default TTL 24 h (`VR_EMERGENCY_LINK_TTL_HOURS`); every public card view is
+  written to the audit log; the owner can rotate links by regenerating the page.
+- Public view renders only confirmed, synthetic data and a not-medical-advice banner.
+
 ## What we deliberately do NOT do (and why)
 
 - **No real patient data.** Storage, logs, and audit trail are designed around synthetic

@@ -145,6 +145,34 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def make_emergency_token(uid: str, ttl_hours: int | None = None) -> str:
+    """Signed, expiring emergency-card link token. Carries NO card data — only uid + expiry."""
+    import time as _t
+
+    ttl = ttl_hours or config.EMERGENCY_LINK_TTL_HOURS
+    expiry = int(_t.time()) + ttl * 3600
+    payload = f"{uid}.{expiry}"
+    sig = hmac.new(config.SECRET_KEY.encode(), payload.encode(), "sha256").hexdigest()[:32]
+    return f"{payload}.{sig}"
+
+
+def read_emergency_token(token: str) -> str | None:
+    """Return uid if the token signature is valid and not expired, else None."""
+    import time as _t
+
+    try:
+        uid, expiry_s, sig = token.split(".")
+        if int(expiry_s) < _t.time():
+            return None
+        payload = f"{uid}.{expiry_s}"
+        expect = hmac.new(config.SECRET_KEY.encode(), payload.encode(), "sha256").hexdigest()[:32]
+        if not hmac.compare_digest(sig, expect):
+            return None
+        return uid
+    except Exception:
+        return None
+
+
 from slowapi import Limiter  # noqa: E402
 
 limiter = Limiter(key_func=lambda request: client_ip(request))

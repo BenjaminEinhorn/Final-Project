@@ -89,8 +89,15 @@ async def main() -> None:
         if not user:
             user = User(email=EMAIL, password_hash=security.hash_password(PASSWORD))
             db.add(user)
-            db.commit()
-            security.audit(db, user.id, "signup")
+        # emergency card profile (synthetic)
+        user.display_name = "Alex Morgan"
+        user.blood_type = "O+"
+        user.allergies = "Penicillin"
+        user.emergency_contact_name = "Jordan Morgan"
+        user.emergency_contact_phone = "(555) 010-1234"
+        user.preferred_hospital = "Boulder Community Health"
+        db.commit()
+        security.audit(db, user.id, "signup" if not user else "seed_profile")
         uid = user.id
         existing = db.query(Record).filter(Record.user_id == uid).count()
         if existing:

@@ -29,6 +29,13 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # emergency-card info (still synthetic-only; used only by the emergency card feature)
+    display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    blood_type: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    allergies: Mapped[str | None] = mapped_column(Text, nullable=True)
+    emergency_contact_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    emergency_contact_phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    preferred_hospital: Mapped[str | None] = mapped_column(String(160), nullable=True)
 
 
 class Record(Base):
@@ -79,6 +86,29 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 def init_db() -> None:
     Base.metadata.create_all(engine)
+    migrate_users()
+
+
+def migrate_users() -> None:
+    """Additive migration for SQLite (create_all won't add columns to existing tables)."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    if "users" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("users")}
+    wanted = {
+        "display_name": "VARCHAR(120)",
+        "blood_type": "VARCHAR(8)",
+        "allergies": "TEXT",
+        "emergency_contact_name": "VARCHAR(120)",
+        "emergency_contact_phone": "VARCHAR(40)",
+        "preferred_hospital": "VARCHAR(160)",
+    }
+    with engine.begin() as conn:
+        for name, ddl_type in wanted.items():
+            if name not in cols:
+                conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {ddl_type}"))
 
 
 def get_db():

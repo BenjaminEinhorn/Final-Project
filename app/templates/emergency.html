@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Emergency card · Visit Ready{% endblock %}
+{% block content %}
+<div class="max-w-5xl">
+  <h1 class="text-2xl font-bold text-slate-900 mb-1">Emergency card</h1>
+  <p class="text-slate-500 text-sm mb-6">
+    The essentials for an ER visit, assembled from your confirmed records. The QR code links
+    to a <b>read-only, 24-hour card</b> — it expires and every view is logged. Synthetic data only.
+  </p>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <form method="post" action="/emergency" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1.5">Name on card</label>
+          <input name="display_name" value="{{ user.display_name or '' }}" placeholder="Alex Morgan" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1.5">Blood type</label>
+          <input name="blood_type" value="{{ user.blood_type or '' }}" placeholder="O+" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Allergies</label>
+        <input name="allergies" value="{{ user.allergies or '' }}" placeholder="Penicillin, shellfish" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1.5">Emergency contact</label>
+          <input name="emergency_contact_name" value="{{ user.emergency_contact_name or '' }}" placeholder="Jordan Morgan" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1.5">Contact phone</label>
+          <input name="emergency_contact_phone" value="{{ user.emergency_contact_phone or '' }}" placeholder="(555) 010-1234" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">Preferred hospital / clinic</label>
+        <input name="preferred_hospital" value="{{ user.preferred_hospital or '' }}" placeholder="Boulder Community Health" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+      </div>
+      <button class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-5 py-2.5 shadow-sm transition">Save card</button>
+    </form>
+
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col items-center justify-center text-center">
+      <img src="/emergency/qr.png" alt="Emergency card QR code" class="w-52 h-52 rounded-xl border border-slate-200 p-2" id="emergency-qr">
+      <p class="text-sm font-semibold text-slate-800 mt-4">Show this to ER staff</p>
+      <p class="text-xs text-slate-400 mt-1 max-w-xs">Scanning opens your emergency card — read-only, expires in 24 hours, every view logged. The QR itself contains no health data.</p>
+      <a href="{{ link_url }}" target="_blank" class="mt-3 text-xs text-teal-600 hover:underline break-all">{{ link_url }}</a>
+      <button type="button" id="print-card" class="mt-4 rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:border-teal-300 hover:text-teal-700 font-medium">Print card</button>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -160,4 +160,9 @@
       runExplain(id, body, loading);
     });
   }
+
+  /* emergency card: print button */
+  document.querySelectorAll("#print-card").forEach(function (btn) {
+    btn.addEventListener("click", function () { window.print(); });
+  });
 })();

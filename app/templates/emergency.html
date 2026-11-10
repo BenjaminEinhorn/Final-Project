@@ -47,7 +47,10 @@
       <p class="text-sm font-semibold text-slate-800 mt-4">Show this to ER staff</p>
       <p class="text-xs text-slate-400 mt-1 max-w-xs">Scanning opens your emergency card — read-only, expires in 24 hours, every view logged. The QR itself contains no health data.</p>
       <a href="{{ link_url }}" target="_blank" class="mt-3 text-xs text-teal-600 hover:underline break-all">{{ link_url }}</a>
-      <button type="button" id="print-card" class="mt-4 rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:border-teal-300 hover:text-teal-700 font-medium">Print card</button>
+      <div class="mt-4 flex gap-3">
+        <button type="button" id="print-card" class="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:border-teal-300 hover:text-teal-700 font-medium">Print card</button>
+        <a href="/emergency/lockscreen" class="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:border-teal-300 hover:text-teal-700 font-medium">Lock-screen view</a>
+      </div>
     </div>
   </div>
 </div>

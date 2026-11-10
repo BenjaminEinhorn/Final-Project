@@ -212,3 +212,11 @@ def test_emergency_token_expiry(client: TestClient):
     # invalid signature
     token2 = security.make_emergency_token(uid, ttl_hours=24)
     assert security.read_emergency_token(token2 + "bad") is None
+
+
+def test_emergency_lockscreen(client: TestClient):
+    signup(client, "lock@b.com")
+    r = client.get("/emergency/lockscreen")
+    assert r.status_code == 200 and "Screenshot this screen" in r.text
+    r = client.get("/emergency/lockscreen", headers={})
+    assert r.status_code in (200, 302)

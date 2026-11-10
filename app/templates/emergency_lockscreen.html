@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Lock-screen card · Visit Ready{% endblock %}
+{% block full %}
+<div class="min-h-screen bg-slate-950 py-8 print:py-0 flex flex-col items-center px-4">
+  <div class="text-center text-slate-500 text-xs mb-4 print:hidden">
+    Screenshot this screen, then set it as your phone wallpaper — ER staff scan the QR
+    straight from the lock screen. The link still expires in 24 hours.
+  </div>
+
+  <!-- lock-screen card (tall phone ratio) -->
+  <div class="w-[340px] rounded-[2rem] bg-gradient-to-b from-slate-900 via-slate-800 to-teal-950 border border-slate-700 shadow-2xl overflow-hidden select-none">
+    <div class="px-5 pt-6 pb-3 border-b border-white/10 flex items-center justify-between">
+      <div class="text-[#f8fafc] font-semibold text-sm">Visit Ready</div>
+      <div class="text-[10px] text-slate-400">synthetic demo</div>
+    </div>
+
+    <div class="px-5 pt-5 text-center">
+      <div class="flex items-center justify-center gap-2">
+        <span class="text-[#60a5fa] text-xs font-bold uppercase tracking-widest">Emergency Health Card</span>
+      </div>
+      <div class="text-3xl font-bold text-white mt-2">{{ card_name }}</div>
+      <div class="text-sm text-slate-400 mt-0.5">
+        {% if user.blood_type %}Blood type <b class="text-white">{{ user.blood_type }}</b>{% endif %}
+        {% if user.preferred_hospital %} · {{ user.preferred_hospital }}{% endif %}
+      </div>
+
+      {% if user.allergies %}
+      <div class="mt-3 rounded-xl bg-rose-500/15 border border-rose-400/40 px-3 py-2">
+        <span class="text-rose-300 text-[11px] font-bold uppercase tracking-wide mr-2">⚠ Allergies</span>
+        <span class="text-rose-100 font-medium text-sm">{{ user.allergies }}</span>
+      </div>
+      {% endif %}
+
+      <div class="mt-4 bg-white rounded-2xl p-3 inline-block">
+        <img src="/emergency/qr.png?lock=1" alt="QR" class="w-44 h-44" id="emergency-qr">
+      </div>
+      <div class="text-[10px] text-slate-400 mt-2 tracking-wide">SCAN FOR FULL CARD · EXPIRES IN 24H</div>
+
+      <div class="mt-4 grid grid-cols-2 gap-2 text-left">
+        {% if data.medications %}
+        <div class="rounded-xl bg-white/5 border border-white/10 p-2.5">
+          <div class="text-[9px] text-slate-400 uppercase tracking-wider mb-1">Medications</div>
+          {% for med in data.medications %}<div class="text-[11px] text-slate-200">{{ med }}</div>{% endfor %}
+        </div>
+        {% endif %}
+        {% if data.conditions %}
+        <div class="rounded-xl bg-white/5 border border-white/10 p-2.5">
+          <div class="text-[9px] text-slate-400 uppercase tracking-wider mb-1">Conditions</div>
+          {% for dx in data.conditions %}<div class="text-[11px] text-slate-200">{{ dx }}</div>{% endfor %}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="mt-3 mb-5 text-left rounded-xl bg-white/5 border border-white/10 p-2.5">
+        <div class="text-[9px] text-slate-400 uppercase tracking-wider mb-1">Emergency contact</div>
+        <div class="text-[11px] text-slate-200">
+          {% if user.emergency_contact_name %}{{ user.emergency_contact_name }}{% else %}—{% endif %}
+          {% if user.emergency_contact_phone %}<span class="text-slate-400"> · {{ user.emergency_contact_phone }}</span>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-6 flex gap-3 print:hidden">
+    <button id="print-card" class="rounded-lg bg-slate-800 border border-slate-600 text-slate-200 text-sm font-semibold px-4 py-2">Print</button>
+    <a href="/emergency" class="rounded-lg border border-slate-700 text-slate-400 text-sm font-medium px-4 py-2">← Back to card editor</a>
+  </div>
+  <div class="text-[10px] text-slate-600 mt-3 text-center max-w-xs print:hidden">
+    Screenshot: iPhone → side button + volume up · Android → power + volume down.
+    Then Settings → Wallpaper → choose this photo.
+  </div>
+  <div class="sr-only print:block text-xs text-slate-700">Full card link: {{ full_link }}</div>
+</div>
+{% endblock %}

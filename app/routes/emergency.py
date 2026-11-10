@@ -120,6 +120,24 @@ async def emergency_qr(request: Request):
                     headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
+@router.get("/emergency/lockscreen", response_class=HTMLResponse)
+async def emergency_lockscreen(request: Request, db: Session = Depends(get_db)):
+    """Lock-screen-optimized view: tall dark card, big QR, essentials.
+
+    Owner screenshots it and sets it as phone wallpaper — ER staff scan the QR
+    straight from the lock screen. The underlying link still expires (24 h).
+    """
+    uid = security.require_user(request)
+    user = db.get(User, uid)
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    token = security.make_emergency_token(uid)
+    data = _card_data(db, user)
+    card_name = user.display_name or user.email.split("@")[0]
+    return _tpl(request, "emergency_lockscreen.html", user=user, card_name=card_name,
+                full_link=_public_url(request, token), data=data)
+
+
 @router.get("/e/{token}", response_class=HTMLResponse)
 async def emergency_view(token: str, request: Request, db: Session = Depends(get_db)):
     """Public read-only card for ER staff — no login, expires, audit-logged."""

@@ -25,6 +25,7 @@ from .routes import chat as chat_routes
 from .routes import emergency as emergency_routes
 from .routes import pages as page_routes
 from .routes import records as record_routes
+from .routes import visit_prep as visit_prep_routes
 
 LOG = logging.getLogger("visitready")
 
@@ -56,6 +57,7 @@ app.include_router(auth_routes.router)
 app.include_router(record_routes.router)
 app.include_router(chat_routes.router)
 app.include_router(emergency_routes.router)
+app.include_router(visit_prep_routes.router)
 
 
 # ---------------------------------------------------------------- middleware ---

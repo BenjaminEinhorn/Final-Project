@@ -121,7 +121,8 @@ async def confirm_record(
     rec = _owned_record(db, uid, record_id)
     if not security.verify_csrf(request, csrf_token):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "CSRF check failed")
-    extracted = rec.extracted_json or {}
+    # copy, don't mutate: SQLAlchemy's JSON column only saves when it gets a NEW object
+    extracted = dict(rec.extracted_json or {})
     extracted.update({
         "title": title.strip() or extracted.get("title"),
         "doc_date": doc_date or extracted.get("doc_date"),

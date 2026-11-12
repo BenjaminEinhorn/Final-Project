@@ -1,8 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Timeline · Visit Ready{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold text-slate-900 mb-1">Your health timeline</h1>
-<p class="text-slate-500 text-sm mb-6">Newest first — visits, labs, and documents in one stream.</p>
+<div class="flex items-start justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900 mb-1">Your health timeline</h1>
+    <p class="text-slate-500 text-sm">Newest first — visits, labs, and documents in one stream.</p>
+  </div>
+  {% if records %}<a href="/visit-prep" class="shrink-0 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm transition">Prepare for a visit</a>{% endif %}
+</div>
 
 {% if records %}
 <div class="space-y-6">

@@ -9,6 +9,9 @@ Security properties (see SECURITY.md):
   and the file bytes are re-read with a cap so declared-vs-actual mismatches can't exhaust
   disk (read up to cap+1 and reject larger).
 - Files are served only through the authenticated owner route, with nosniff headers.
+- Files are encrypted at rest with a per-user key wrapped by a master key
+  (app/encryption.py). Validation runs on the plaintext *before* encryption; callers read
+  plaintext back only through read_file().
 """
 from __future__ import annotations
 
@@ -16,9 +19,10 @@ import re
 import uuid
 from pathlib import Path
 
+from cryptography.fernet import InvalidToken
 from fastapi import HTTPException, UploadFile, status
 
-from . import config
+from . import config, encryption
 
 ALLOWED_EXT = {"pdf": "application/pdf", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
 MAGIC: dict[str, tuple[str, bytes]] = {
@@ -79,14 +83,35 @@ def store_upload(uid: str, upload: UploadFile) -> tuple[str, str, str, int]:
     dst = dst.resolve()
     if user_dir(uid) != dst.parent:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid path")
-    dst.write_bytes(raw)
+    dst.write_bytes(encryption.encrypt(dst.parent, raw))
     return stored, ext, ALLOWED_EXT[ext], len(raw)
+
+
+def write_file(uid: str, stored_name: str, raw: bytes) -> None:
+    """Encrypt and persist server-generated content (used by the seed script)."""
+    if not SAFE_NAME_RE.match(stored_name) or stored_name == encryption.KEY_FILE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid path")
+    u = user_dir(uid)
+    (u / stored_name).write_bytes(encryption.encrypt(u, raw))
+
+
+def read_file(uid: str, record_stored_name: str) -> bytes:
+    """Decrypted bytes of a stored file (legacy plaintext files pass through)."""
+    p = resolve_file(uid, record_stored_name)
+    try:
+        return encryption.decrypt(p.parent, p.read_bytes())
+    except (InvalidToken, encryption.KeyUnavailable):
+        # Tampered ciphertext or a master key that doesn't match: fail closed, never
+        # hand back partial or garbled bytes.
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                            detail="Stored file failed its integrity check.")
 
 
 def resolve_file(uid: str, record_stored_name: str) -> Path:
     u = user_dir(uid)
     p = (u / record_stored_name).resolve()
-    if p.parent != u or not p.is_file() or not SAFE_NAME_RE.match(p.name):
+    if (p.parent != u or not p.is_file() or not SAFE_NAME_RE.match(p.name)
+            or p.name == encryption.KEY_FILE):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     return p
 

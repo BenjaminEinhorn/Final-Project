@@ -29,8 +29,39 @@ def _secret_key() -> str:
     return key
 
 
+def _master_key() -> bytes:
+    """Fernet key that wraps the per-user file keys (see app/encryption.py).
+
+    Production: set VR_MASTER_KEY in the host's secret store. Dev fallback: generate once
+    and persist under data/ (same pattern as the session secret). Losing this key makes
+    every stored file unreadable — back it up somewhere other than the data directory.
+    """
+    from cryptography.fernet import Fernet
+
+    env = os.getenv("VR_MASTER_KEY")
+    if env:
+        key = env.strip().encode()
+    else:
+        keyfile = DATA_DIR / "master_key"
+        if keyfile.exists():
+            key = keyfile.read_text().strip().encode()
+        else:
+            key = Fernet.generate_key()
+            keyfile.write_bytes(key)
+            os.chmod(keyfile, 0o600)
+    try:
+        Fernet(key)
+    except (ValueError, TypeError) as e:  # fail closed on a malformed key
+        raise RuntimeError(
+            "VR_MASTER_KEY is not a valid Fernet key. Generate one with: "
+            "python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\""
+        ) from e
+    return key
+
+
 # --- Core ---
 SECRET_KEY: str = _secret_key()
+MASTER_KEY: bytes = _master_key()
 COOKIE_NAME: str = os.getenv("VR_COOKIE_NAME", "vr_session")
 SESSION_MAX_AGE: int = int(os.getenv("VR_SESSION_MAX_AGE", "604800"))  # 7 days
 EMERGENCY_LINK_TTL_HOURS: int = int(os.getenv("VR_EMERGENCY_LINK_TTL_HOURS", "24"))

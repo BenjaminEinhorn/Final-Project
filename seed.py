@@ -116,8 +116,7 @@ async def main() -> None:
         try:
             ext = "pdf"
             stored = f"{uuid.uuid4().hex}.{ext}"
-            dst = storage.user_dir(uid) / stored
-            dst.write_bytes(pdf_bytes)
+            storage.write_file(uid, stored, pdf_bytes)  # encrypted at rest
             rec = Record(user_id=uid, original_name=name, stored_name=stored,
                          content_type="application/pdf", size_bytes=len(pdf_bytes))
             db.add(rec)
@@ -126,7 +125,7 @@ async def main() -> None:
             # render first page + run the same vision extraction used in production
             import fitz as _fz
 
-            with _fz.open(dst) as doc:
+            with _fz.open(stream=pdf_bytes, filetype="pdf") as doc:
                 pix = doc[0].get_pixmap(dpi=150)
             try:
                 extracted = await llm.vision_extract(pix.tobytes("png"), "application/pdf", name)

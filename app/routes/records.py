@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import json
+from urllib.parse import quote
 
 import numpy as np
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 from starlette import status
 
@@ -56,15 +57,18 @@ def _text_for_rag(extracted: dict | None, raw_text: str | None) -> str:
     return "\n".join(bits)
 
 
-def _render_page_png(path, content_type: str) -> bytes | None:
-    """First page of a PDF -> PNG bytes for the vision model; images pass through."""
+def _render_page_png(raw: bytes, content_type: str) -> bytes | None:
+    """First page of a PDF -> PNG bytes for the vision model; images pass through.
+
+    Works on decrypted bytes in memory, so plaintext never touches the disk.
+    """
     try:
         import fitz  # pymupdf
     except ImportError:
         return None
     if content_type != "application/pdf":
-        return path.read_bytes()
-    with fitz.open(path) as doc:
+        return raw
+    with fitz.open(stream=raw, filetype="pdf") as doc:
         page = doc[0]
         pix = page.get_pixmap(dpi=150)
         return pix.tobytes("png")
@@ -86,8 +90,8 @@ async def upload_record(
     security.audit(db, uid, "upload", rec.id)
 
     # Rendering + vision extraction (pages visible to the model only)
-    path = storage.resolve_file(uid, stored)
-    png = await run_in_threadpool(_render_page_png, path, ctype)
+    raw = storage.read_file(uid, stored)
+    png = await run_in_threadpool(_render_page_png, raw, ctype)
     if png:
         try:
             extracted = await llm.vision_extract(png, ctype, rec.original_name)
@@ -147,8 +151,8 @@ async def confirm_record(
 async def re_extract(request: Request, record_id: str, db: Session = Depends(get_db)):
     uid = security.require_user(request)
     rec = _owned_record(db, uid, record_id)
-    path = storage.resolve_file(uid, rec.stored_name)
-    png = await run_in_threadpool(_render_page_png, path, rec.content_type)
+    raw = storage.read_file(uid, rec.stored_name)
+    png = await run_in_threadpool(_render_page_png, raw, rec.content_type)
     if png:
         try:
             extracted = await llm.vision_extract(png, rec.content_type, rec.original_name)
@@ -168,10 +172,15 @@ async def re_extract(request: Request, record_id: str, db: Session = Depends(get
 async def get_file(request: Request, record_id: str, db: Session = Depends(get_db)):
     uid = security.require_user(request)
     rec = _owned_record(db, uid, record_id)
-    path = storage.resolve_file(uid, rec.stored_name)
-    return FileResponse(path, media_type=rec.content_type,
-                        filename=rec.original_name,
-                        headers={"X-Content-Type-Options": "nosniff"})
+    raw = storage.read_file(uid, rec.stored_name)
+    # Same Content-Disposition FileResponse produced before files were encrypted.
+    name = rec.original_name
+    quoted = quote(name)
+    disposition = (f'attachment; filename*=utf-8\'\'{quoted}' if quoted != name
+                   else f'attachment; filename="{name}"')
+    return Response(content=raw, media_type=rec.content_type,
+                    headers={"X-Content-Type-Options": "nosniff",
+                             "Content-Disposition": disposition})
 
 
 @router.post("/records/{record_id}/delete")

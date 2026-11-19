@@ -10,7 +10,10 @@ understandable health history.
   confirmed records, with citations to the source document.
 - **Explain in plain language (MVP):** one click turns any record into an easy summary
   plus questions to ask your doctor.
-- **Health timeline & search (foundation):** confirmed records feed a filterable stream.
+- **Health timeline & search:** confirmed records in one stream. Search names, providers,
+  notes, medications, diagnoses and lab values; filter by record type and date; matching lab
+  values are highlighted. Every filtered view is a shareable link, e.g. `/timeline?type=lab`
+  or `/timeline?q=a1c&from=2026-09-01`.
 
 > ⚠️ Research use only. Synthetic data only — never upload real patient data.
 > The app does not give medical advice.
@@ -63,7 +66,7 @@ uv run pytest tests/ -q
 
 MVP complete: auth, upload → AI extraction → review/confirm, grounded RAG chat with
 citations, plain-language explainer, timeline/dashboard UI, security hardening,
-synthetic seed data. Stretch goals (documented in the proposal): richer timeline filters,
-visit-prep brief.
+synthetic seed data. Stretch goals (documented in the proposal): timeline search and
+filters (done), visit-prep brief.
 
 See [SECURITY.md](./SECURITY.md) for the privacy & security posture.

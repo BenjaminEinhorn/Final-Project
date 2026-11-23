@@ -56,6 +56,12 @@ async def about_you(request: Request, saved: bool = False, db: Session = Depends
                 max_length=patient_context.MAX_ANSWER_LENGTH, saved=saved, **selection)
 
 
+@router.get("/tech-explanation", response_class=HTMLResponse)
+async def tech_explanation(request: Request):
+    security.require_user(request)
+    return _tpl(request, "tech_explanation.html", current="tech-explanation")
+
+
 @router.post("/about-you")
 async def save_about_you(request: Request, db: Session = Depends(get_db)):
     uid = security.require_user(request)

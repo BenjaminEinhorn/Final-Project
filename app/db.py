@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, LargeBinary, String, Text, create_engine
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, LargeBinary, String, Text, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from . import config
@@ -38,15 +38,32 @@ class User(Base):
     preferred_hospital: Mapped[str | None] = mapped_column(String(160), nullable=True)
 
 
+class Patient(Base):
+    __tablename__ = "patients"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), primary_key=True)
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class PatientContext(Base):
+    __tablename__ = "patient_context"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), primary_key=True)
+    patient_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    answers: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False)
+    answer_dates: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
+    answer_vectors: Mapped[dict[str, dict[str, str]] | None] = mapped_column(JSON, nullable=True)
+
+
 class Record(Base):
     __tablename__ = "records"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    patient_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
     original_name: Mapped[str] = mapped_column(Text, nullable=False)
     stored_name: Mapped[str] = mapped_column(Text, nullable=False)  # uuid.ext, no user content
     content_type: Mapped[str] = mapped_column(String(64), nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
-    # pending_review -> confirmed
+    # Uploads wait in pending_review or flagged, then become confirmed or rejected.
     status: Mapped[str] = mapped_column(String(24), default="pending_review", index=True)
     record_type: Mapped[str | None] = mapped_column(String(64), nullable=True)  # lab, imaging, prescription, ...
     doc_date: Mapped[str | None] = mapped_column(String(32), nullable=True)  # YYYY-MM-DD from extraction
@@ -65,6 +82,8 @@ class Chunk(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=False)  # float32 numpy bytes
     dim: Mapped[int] = mapped_column(Integer, nullable=False)
+    source: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    embedding_model: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class AuditLog(Base):
@@ -87,28 +106,29 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 def init_db() -> None:
     Base.metadata.create_all(engine)
     migrate_users()
+    _add_columns("records", {"patient_id": "VARCHAR(120)"})
+    _add_columns("chunks", {"source": "VARCHAR(120)", "embedding_model": "VARCHAR(255)"})
+    _add_columns("patient_context", {"answer_dates": "JSON", "answer_vectors": "JSON"})
 
 
 def migrate_users() -> None:
     """Additive migration for SQLite (create_all won't add columns to existing tables)."""
-    from sqlalchemy import inspect, text
-
-    insp = inspect(engine)
-    if "users" not in insp.get_table_names():
-        return
-    cols = {c["name"] for c in insp.get_columns("users")}
-    wanted = {
+    _add_columns("users", {
         "display_name": "VARCHAR(120)",
         "blood_type": "VARCHAR(8)",
         "allergies": "TEXT",
         "emergency_contact_name": "VARCHAR(120)",
         "emergency_contact_phone": "VARCHAR(40)",
         "preferred_hospital": "VARCHAR(160)",
-    }
+    })
+
+
+def _add_columns(table: str, wanted: dict[str, str]) -> None:
+    cols = {column["name"] for column in inspect(engine).get_columns(table)}
     with engine.begin() as conn:
         for name, ddl_type in wanted.items():
             if name not in cols:
-                conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {ddl_type}"))
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl_type}"))
 
 
 def get_db():

@@ -1,13 +1,18 @@
 """HTML page routes (server-rendered templates)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+import csv
+from itertools import islice
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 from starlette import status
+from starlette.concurrency import run_in_threadpool
 
-from .. import config, security
-from ..db import Chunk, Record, get_db
+from .. import config, patient_context, patients, security, storage
+from ..db import PatientContext, Record, get_db
 
 router = APIRouter()
 
@@ -19,6 +24,58 @@ def _csrf(request: Request) -> str:
 def _tpl(request: Request, name: str, **ctx):
     ctx.setdefault("csrf_token", _csrf(request))
     return request.app.state.templates.TemplateResponse(request, name, ctx)
+
+
+def _patient_context(request: Request, db: Session, uid: str) -> dict:
+    choices = patients.collections(db, uid)
+    return {"patient_choices": choices, "active_patient": patients.selected(request, choices) or ""}
+
+
+@router.post("/patient")
+async def switch_patient(request: Request, patient_id: str = Form(""), csrf_token: str = Form(""),
+                         page: str = Form("dashboard"), db: Session = Depends(get_db)):
+    uid = security.require_user(request)
+    if not security.verify_csrf(request, csrf_token):
+        raise HTTPException(403, "CSRF check failed")
+    if patient_id not in patients.collections(db, uid):
+        raise HTTPException(404, "Patient collection not found")
+    destination = page if page in {"dashboard", "timeline", "explain", "about-you"} else "dashboard"
+    response = RedirectResponse(f"/{destination}", status_code=303)
+    response.set_cookie(patients.COOKIE, patient_id, httponly=True, samesite="lax",
+                        secure=config.SECURE_COOKIES)
+    return response
+
+
+@router.get("/about-you", response_class=HTMLResponse)
+async def about_you(request: Request, saved: bool = False, db: Session = Depends(get_db)):
+    uid = security.require_user(request)
+    selection = _patient_context(request, db, uid)
+    entry = db.get(PatientContext, (uid, selection["active_patient"]))
+    return _tpl(request, "about_you.html", current="about-you", questions=patient_context.QUESTIONS,
+                answers=entry.answers if entry else {}, dates=(entry.answer_dates or {}) if entry else {},
+                max_length=patient_context.MAX_ANSWER_LENGTH, saved=saved, **selection)
+
+
+@router.post("/about-you")
+async def save_about_you(request: Request, db: Session = Depends(get_db)):
+    uid = security.require_user(request)
+    form = await request.form()
+    if not security.verify_csrf(request, form.get("csrf_token")):
+        raise HTTPException(403, "CSRF check failed")
+    active_patient = patients.selected(request, patients.collections(db, uid)) or ""
+    if form.get("patient_id") != active_patient:
+        raise HTTPException(409, "The selected patient changed. Reopen About you before saving.")
+
+    answers = {}
+    for key, _ in patient_context.QUESTIONS:
+        response = form.get(key, "")
+        if not isinstance(response, str) or len(response) > patient_context.MAX_ANSWER_LENGTH:
+            raise HTTPException(400, "Keep each answer to 600 characters or fewer.")
+        if response.strip():
+            answers[key] = response.strip()
+    await patient_context.save_answers(db, uid, active_patient, answers)
+    security.audit(db, uid, "save_patient_context", None)
+    return RedirectResponse("/about-you?saved=1", status_code=303)
 
 
 @router.get("/", include_in_schema=False)
@@ -39,26 +96,28 @@ async def signup_page(request: Request, error: str = ""):
 
 
 @router.get("/dashboard", response_class=HTMLResponse)
-async def dashboard(request: Request, db: Session = Depends(get_db)):
+async def dashboard(request: Request, db: Session = Depends(get_db), uploaded: bool = False):
     uid = security.require_user(request)
-    records = db.query(Record).filter(Record.user_id == uid).order_by(Record.updated_at.desc()).all()
+    records = patients.records_for(request, db, uid).order_by(Record.updated_at.desc()).all()
     confirmed = [r for r in records if r.status == "confirmed"]
-    pending = [r for r in records if r.status != "confirmed"]
+    pending = sorted((r for r in records if r.status in {"pending_review", "flagged"}), key=lambda r: r.created_at)
+    rejected = [r for r in records if r.status == "rejected"]
     stats = {
         "records": len(confirmed),
         "pending": len(pending),
         "storage_kb": round(sum(r.size_bytes for r in records) / 1024, 1),
     }
     return _tpl(request, "dashboard.html", records=records, confirmed=confirmed,
-                pending=pending, stats=stats, current="dashboard")
+                pending=pending, rejected=rejected, stats=stats, uploaded=uploaded, current="dashboard",
+                **_patient_context(request, db, uid))
 
 
 @router.get("/timeline", response_class=HTMLResponse)
 async def timeline(request: Request, db: Session = Depends(get_db)):
     uid = security.require_user(request)
-    records = (db.query(Record).filter(Record.user_id == uid, Record.status == "confirmed")
+    records = (patients.records_for(request, db, uid).filter(Record.status == "confirmed")
                .order_by(Record.created_at.desc()).all())
-    return _tpl(request, "timeline.html", records=records, current="timeline")
+    return _tpl(request, "timeline.html", records=records, current="timeline", **_patient_context(request, db, uid))
 
 
 @router.get("/records/{record_id}/review", response_class=HTMLResponse)
@@ -70,33 +129,108 @@ async def review_page(request: Request, record_id: str, db: Session = Depends(ge
     return _tpl(request, "review.html", rec=rec, extracted=rec.extracted_json or {}, current="records")
 
 
-@router.get("/explain", response_class=HTMLResponse)
-async def explain_page(request: Request, db: Session = Depends(get_db)):
+def _csv_head(path: Path) -> tuple[list[str], list[list[str]], bool]:
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        reader = csv.reader(source)
+        header = next(reader, [])
+        rows = list(islice(reader, 6))
+    return header, rows[:5], len(rows) > 5
+
+
+@router.get("/records/{record_id}/preview", response_class=HTMLResponse)
+async def preview_page(request: Request, record_id: str, db: Session = Depends(get_db)):
     uid = security.require_user(request)
-    records = (db.query(Record).filter(Record.user_id == uid, Record.status == "confirmed")
+    rec = patients.records_for(request, db, uid).filter(Record.id == record_id).first()
+    if not rec:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found")
+    path = storage.resolve_file(uid, rec.stored_name)
+    csv_head = None
+    if rec.content_type == "text/csv":
+        csv_head = await run_in_threadpool(_csv_head, path)
+    response = _tpl(request, "record_preview.html", rec=rec, csv_head=csv_head, current="dashboard")
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/explain", response_class=HTMLResponse)
+async def explain_page(request: Request, follow_up: bool = False, db: Session = Depends(get_db)):
+    uid = security.require_user(request)
+    question = patient_context.FOLLOW_UP_QUESTION if follow_up else ""
+    return render_explain(request, db, uid, across_question=question)
+
+
+def render_explain(request: Request, db: Session, uid: str, **context):
+    records = (patients.records_for(request, db, uid).filter(Record.status == "confirmed")
                .order_by(Record.created_at.desc()).all())
-    return _tpl(request, "explain.html", records=records, current="explain")
+    return _tpl(request, "explain.html", records=records, current="explain",
+                **_patient_context(request, db, uid), **context)
 
 
-@router.get("/chat", response_class=HTMLResponse)
+@router.get("/chat", include_in_schema=False)
 async def chat_page(request: Request):
     security.require_user(request)
-    return _tpl(request, "chat.html", current="chat")
+    return RedirectResponse("/explain#ask-your-records", status_code=303)
 
 
-@router.post("/records/{record_id}/explain", response_class=HTMLResponse)
+@router.post("/records/{record_id}/explain")
 async def explain_record_json(request: Request, record_id: str, db: Session = Depends(get_db)):
     from fastapi.responses import JSONResponse
 
     from .. import llm
 
     uid = security.require_user(request)
-    rec = db.query(Record).filter(Record.id == record_id, Record.user_id == uid, Record.status == "confirmed").first()
+    rec = patients.records_for(request, db, uid).filter(Record.id == record_id, Record.status == "confirmed").first()
     if not rec:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found")
     if not security.verify_csrf(request, request.headers.get("x-csrf-token", "")):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "CSRF check failed")
-    text = (rec.extracted_text or "")[:4000] or "No extractable text for this record."
-    explanation = await llm.explain_record(text, rec.record_type)
+    text, coverage = await run_in_threadpool(_summary_source, rec)
+    context = patient_context.prompt_context(db, uid, rec.patient_id or "")
+    explanation = await llm.explain_record(text, rec.record_type, patient_context=context)
     security.audit(db, uid, "explain", rec.id)
-    return JSONResponse({"title": rec.original_name, "explanation": explanation})
+    return JSONResponse({"title": rec.original_name, "explanation": explanation, "coverage": coverage})
+
+
+def _summary_source(record: Record) -> tuple[str, str]:
+    remaining = 24_000
+    excerpts = []
+    rows = (record.extracted_json or {}).get("lab_rows", [])
+    if rows:
+        for number, row in enumerate(rows, 1):
+            line = f"[Row {number}] {row['DATE']} | {row['DESCRIPTION']} | {row['VALUE']} {row['UNITS']}"
+            if len(line) > remaining:
+                break
+            excerpts.append(line)
+            remaining -= len(line) + 1
+        return "\n".join(excerpts), f"CSV rows included: {len(excerpts)} of {len(rows)}."
+
+    if record.content_type == "application/pdf":
+        pages_seen = 0
+        unreadable = []
+        for number, text in storage.pdf_pages(record.user_id, record.stored_name, include_empty=True):
+            pages_seen = number
+            if not text:
+                unreadable.append(number)
+                continue
+            excerpt = f"[Page {number}]\n{text}"
+            if len(excerpt) > remaining:
+                if remaining > 100:
+                    excerpts.append(excerpt[:remaining])
+                return "\n\n".join(excerpts), f"Read through part of page {number}. The remaining text was omitted."
+            excerpts.append(excerpt)
+            remaining -= len(excerpt) + 2
+        if excerpts:
+            coverage = f"Readable PDF text from {len(excerpts)} of {pages_seen} pages."
+            if unreadable:
+                skipped = ", ".join(map(str, unreadable[:10]))
+                more = f" and {len(unreadable) - 10} more" if len(unreadable) > 10 else ""
+                coverage += f" Skipped pages without selectable text: {skipped}{more}."
+            return "\n\n".join(excerpts), coverage
+
+    details = record.extracted_text or ""
+    if "[offline mode]" in details or not details.strip():
+        return "", "No readable source text was available."
+    coverage = "Based on reviewed extraction. Check the original file for details."
+    if len(details) > remaining:
+        coverage += " Some extracted text was omitted."
+    return "[Reviewed extraction]\n" + details[:remaining], coverage

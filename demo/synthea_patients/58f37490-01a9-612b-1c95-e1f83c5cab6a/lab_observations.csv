@@ -1,0 +1,53 @@
+DATE,PATIENT,ENCOUNTER,CATEGORY,CODE,DESCRIPTION,VALUE,UNITS,TYPE
+2019-07-02T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-22f0-52427533fba7,laboratory,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,114.1,mg/dL,numeric
+2019-07-02T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-22f0-52427533fba7,laboratory,2085-9,Cholesterol in HDL [Mass/volume] in Serum or Plasma,58.4,mg/dL,numeric
+2019-07-02T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-22f0-52427533fba7,laboratory,2093-3,Cholesterol [Mass/volume] in Serum or Plasma,197.2,mg/dL,numeric
+2019-07-02T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-22f0-52427533fba7,laboratory,2571-8,Triglyceride [Mass/volume] in Serum or Plasma,123.9,mg/dL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,75.7,mg/dL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,20565-8,Carbon dioxide  total [Moles/volume] in Blood,23.9,mmol/L,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,2069-3,Chloride [Moles/volume] in Blood,108.4,mmol/L,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,2085-9,Cholesterol in HDL [Mass/volume] in Serum or Plasma,57.3,mg/dL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,2093-3,Cholesterol [Mass/volume] in Serum or Plasma,163.0,mg/dL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,2339-0,Glucose [Mass/volume] in Blood,82.4,mg/dL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,2571-8,Triglyceride [Mass/volume] in Serum or Plasma,149.9,mg/dL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,2947-0,Sodium [Moles/volume] in Blood,142.6,mmol/L,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,32207-3,Platelet distribution width [Entitic volume] in Blood by Automated count,14.8,fL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,32623-1,Platelet [Entitic mean volume] in Blood by Automated count,11.3,fL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,38483-4,Creatinine [Mass/volume] in Blood,1.0,mg/dL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,4544-3,Hematocrit [Volume Fraction] of Blood by Automated count,42.9,%,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,6.4,%,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,49765-1,Calcium [Mass/volume] in Blood,8.7,mg/dL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,6298-4,Potassium [Moles/volume] in Blood,5.0,mmol/L,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,6299-2,Urea nitrogen [Mass/volume] in Blood,15.3,mg/dL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,6690-2,Leukocytes [#/volume] in Blood by Automated count,8.3,10*3/uL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,718-7,Hemoglobin [Mass/volume] in Blood,14.8,g/dL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,777-3,Platelets [#/volume] in Blood by Automated count,321.2,10*3/uL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,785-6,MCH [Entitic mass] by Automated count,28.7,pg,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,786-4,MCHC [Entitic Mass/volume] in Red Blood Cells by Automated count,33.4,g/dL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,787-2,MCV [Entitic mean volume] in Red Blood Cells by Automated count,90.8,fL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,788-0,Erythrocyte [DistWidth] in Blood by Automated count,43.8,fL,numeric
+2022-07-05T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-4f7d-c2c441c50b67,laboratory,789-8,Erythrocytes [#/volume] in Blood by Automated count,5.1,10*6/uL,numeric
+2022-07-12T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-ecbb-81b75b5f6f08,laboratory,20570-8,Hematocrit [Volume Fraction] of Blood by calculation,34.8,%,numeric
+2022-07-12T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-ecbb-81b75b5f6f08,laboratory,32207-3,Platelet distribution width [Entitic volume] in Blood by Automated count,16.9,fL,numeric
+2022-07-12T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-ecbb-81b75b5f6f08,laboratory,32623-1,Platelet [Entitic mean volume] in Blood by Automated count,9.9,fL,numeric
+2022-07-12T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-ecbb-81b75b5f6f08,laboratory,6690-2,Leukocytes [#/volume] in Blood by Automated count,5.9,10*3/uL,numeric
+2022-07-12T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-ecbb-81b75b5f6f08,laboratory,718-7,Hemoglobin [Mass/volume] in Blood,11.6,g/dL,numeric
+2022-07-12T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-ecbb-81b75b5f6f08,laboratory,777-3,Platelets [#/volume] in Blood by Automated count,354.2,10*3/uL,numeric
+2022-07-12T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-ecbb-81b75b5f6f08,laboratory,785-6,MCH [Entitic mass] by Automated count,31.7,pg,numeric
+2022-07-12T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-ecbb-81b75b5f6f08,laboratory,786-4,MCHC [Entitic Mass/volume] in Red Blood Cells by Automated count,33.4,g/dL,numeric
+2022-07-12T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-ecbb-81b75b5f6f08,laboratory,787-2,MCV [Entitic mean volume] in Red Blood Cells by Automated count,87.1,fL,numeric
+2022-07-12T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-ecbb-81b75b5f6f08,laboratory,788-0,Erythrocyte [DistWidth] in Blood by Automated count,42.6,fL,numeric
+2022-07-12T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-ecbb-81b75b5f6f08,laboratory,789-8,Erythrocytes [#/volume] in Blood by Automated count,4.1,10*6/uL,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,59.8,mg/dL,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,20565-8,Carbon dioxide  total [Moles/volume] in Blood,28.5,mmol/L,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,2069-3,Chloride [Moles/volume] in Blood,109.3,mmol/L,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,2085-9,Cholesterol in HDL [Mass/volume] in Serum or Plasma,61.3,mg/dL,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,2093-3,Cholesterol [Mass/volume] in Serum or Plasma,142.4,mg/dL,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,2339-0,Glucose [Mass/volume] in Blood,85.2,mg/dL,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,2571-8,Triglyceride [Mass/volume] in Serum or Plasma,106.4,mg/dL,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,2947-0,Sodium [Moles/volume] in Blood,143.0,mmol/L,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,38483-4,Creatinine [Mass/volume] in Blood,1.1,mg/dL,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,5.9,%,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,49765-1,Calcium [Mass/volume] in Blood,9.9,mg/dL,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,6298-4,Potassium [Moles/volume] in Blood,4.5,mmol/L,numeric
+2025-07-08T09:02:48Z,58f37490-01a9-612b-1c95-e1f83c5cab6a,58f37490-01a9-612b-16eb-7723bf23cba3,laboratory,6299-2,Urea nitrogen [Mass/volume] in Blood,9.5,mg/dL,numeric

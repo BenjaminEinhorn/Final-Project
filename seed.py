@@ -1,150 +1,92 @@
-"""Seed the app with clearly-marked SYNTHETIC patient records.
-
-Generates three PDFs (visit/lab/prescription), runs them through the same
-upload->extraction->confirmation pipeline a real user would use, and embeds
-them for RAG. All data is invented; each document is stamped synthetic.
-"""
+"""Seed three synthetic patient collections under a single demo login."""
 from __future__ import annotations
 
 import asyncio
-import uuid
-
-import fitz  # pymupdf
-
-from app import config, llm, security, storage
-from app.db import Chunk, Record, SessionLocal
-from app.routes.records import _reindex_chunks, _text_for_rag
-
 import os
+import re
+import uuid
+from pathlib import Path
+
+from app import config, retrieval, security, storage
+from app.db import Chunk, Patient, Record, SessionLocal, User, init_db
+from app.routes.records import _text_for_rag
 
 EMAIL = os.getenv("SEED_EMAIL", "demo@visitready.local")
 PASSWORD = os.getenv("SEED_PASSWORD", "demo-pass-123")
-CARD_NAME = os.getenv("SEED_NAME", "Alex Morgan")
+DEMO_DIR = config.BASE_DIR / "demo"
+MAIN_PDFS = {
+    "physical_labs_2023-09-11.pdf": "lab",
+    "physical_labs_2024-04-22_reconciliation.pdf": "lab",
+    "physical_labs_2026-09-14.pdf": "lab",
+    "prescription_2026-09-16.pdf": "prescription",
+    "chest_xray_2026-09-18.pdf": "imaging",
+}
 
 
-SYNTH = "SYNTHETIC RESEARCH DATA — NOT A REAL MEDICAL RECORD"
-
-
-def _pdf(text_blocks: list[tuple[str, str]], out: str) -> None:
-    """text_blocks: (heading, body) pairs. Writes a single-page PDF."""
-    doc = fitz.open()
-    page = doc.new_page(width=595, height=842)
-    y = 60
-    page.insert_text((55, y), "Visit Ready — demo document", fontsize=13, fontname="hebo")
-    y += 22
-    page.insert_text((55, y), SYNTH, fontsize=9, fontname="hebo", color=(0.62, 0.1, 0.15))
-    y += 26
-    for heading, body in text_blocks:
-        page.insert_text((55, y), heading, fontsize=11, fontname="hebo")
-        y += 16
-        for line in body.splitlines():
-            page.insert_text((55, y), line[:96], fontsize=9, fontname="helv")
-            y += 13
-        y += 8
-    doc.save(out)
-    doc.close()
-
-
-def _make_records() -> list[tuple[str, bytes, str]]:
-    """Return [(original_name, pdf_bytes, expected_type)] for synthetic docs."""
-    docs = []
-    out = config.DATA_DIR / "seed_tmp"
-    out.mkdir(parents=True, exist_ok=True)
-
-    # 1. Annual physical + lab panel (visit with key values)
-    p = out / "annual_physical_lab.pdf"
-    _pdf([
-        ("Annual Physical Examination", "Patient: Alex Morgan (synthetic)\nDOB: 1989-04-22 · Provider: Dr. Rivera, Boulder Community Health\nDate: 2026-09-15"),
-        ("Vitals", "BP 118/76 mmHg · HR 72 bpm · Weight 71.4 kg · Height 172 cm\nBMI 24.1"),
-        ("Labs", "Complete blood count: WBC 6.1 (ref 4.0-11.0), RBC 4.9, Hgb 14.2 g/dL, Hct 42.1%\nLipid panel: Total cholesterol 182 mg/dL, LDL 101 mg/dL, HDL 52 mg/dL, Trig 128 mg/dL\nA1c: 5.3%"),
-        ("Summary", "Normal annual exam. Continue healthy diet and exercise; repeat labs in 1 year."),
-    ], str(p))
-    docs.append(("Annual_Physical_Lab_Sep2026.pdf", p.read_bytes(), "lab"))
-
-    # 2. Prescription
-    p = out / "rx_amoxicillin.pdf"
-    _pdf([
-        ("Prescription", "Patient: Alex Morgan (synthetic) · DOB 1989-04-22"),
-        ("Medication", "Amoxicillin 500 mg — one capsule by mouth three times daily for 7 days\nRefills: 0 · Written: 2026-08-03 by Dr. Rivera"),
-        ("Indication", "Acute sinusitis"),
-        ("Note", "Take with food. Complete the full course even if symptoms improve."),
-    ], str(p))
-    docs.append(("Rx_Amoxicillin_Aug2026.pdf", p.read_bytes(), "prescription"))
-
-    # 3. Chest x-ray report
-    p = out / "chest_xray.pdf"
-    _pdf([
-        ("Chest X-Ray (PA & Lateral)", "Patient: Alex Morgan (synthetic) · DOB 1989-04-22\nFacility: Boulder Community Health Imaging · Date: 2026-08-20"),
-        ("Findings", "Lungs are clear without focal consolidation. No pleural effusion.\nCardiac silhouette within normal limits. No acute osseous abnormality."),
-        ("Impression", "Normal chest radiograph."),
-    ], str(p))
-    docs.append(("Chest_XRay_Aug2026.pdf", p.read_bytes(), "imaging"))
-    return docs
+def _fixtures() -> list[dict[Path, str]]:
+    main = {DEMO_DIR / "synthea_single_patient_labs.csv": "lab"}
+    main.update({DEMO_DIR / "synthea_patient_pdfs" / name: kind for name, kind in MAIN_PDFS.items()})
+    additional = [
+        {directory / "lab_observations.csv": "lab",
+         **{path: "lab" for path in sorted(directory.glob("*.pdf"))}}
+        for directory in sorted((DEMO_DIR / "synthea_patients").iterdir()) if directory.is_dir()
+    ]
+    return [main, *additional]
 
 
 async def main() -> None:
-    from app.db import User, init_db
-
     init_db()
-    db = SessionLocal()
-    try:
-        user = db.query(User).filter(User.email == EMAIL).first()
-        if not user:
+    with SessionLocal() as db:
+        user = db.query(User).filter_by(email=EMAIL).first()
+        if user is None:
             user = User(email=EMAIL, password_hash=security.hash_password(PASSWORD))
             db.add(user)
-        # emergency card profile (synthetic)
-        user.display_name = CARD_NAME
-        user.blood_type = "O+"
-        user.allergies = "Penicillin"
-        user.emergency_contact_name = "Jordan Morgan"
-        user.emergency_contact_phone = "(555) 010-1234"
-        user.preferred_hospital = "Boulder Community Health"
-        db.commit()
-        security.audit(db, user.id, "signup" if not user else "seed_profile")
-        uid = user.id
-        existing = db.query(Record).filter(Record.user_id == uid).count()
-        if existing:
-            print(f"Clean DB? {existing} records already exist for demo user — skipping seed. "
-                  "Delete data/visitready.db to reseed.")
-            return
-    finally:
-        db.close()
-
-    docs = _make_records()
-    for name, pdf_bytes, _rt in docs:
-        db = SessionLocal()
-        try:
-            ext = "pdf"
-            stored = f"{uuid.uuid4().hex}.{ext}"
-            dst = storage.user_dir(uid) / stored
-            dst.write_bytes(pdf_bytes)
-            rec = Record(user_id=uid, original_name=name, stored_name=stored,
-                         content_type="application/pdf", size_bytes=len(pdf_bytes))
-            db.add(rec)
             db.commit()
 
-            # render first page + run the same vision extraction used in production
-            import fitz as _fz
-
-            with _fz.open(dst) as doc:
-                pix = doc[0].get_pixmap(dpi=150)
-            try:
-                extracted = await llm.vision_extract(pix.tobytes("png"), "application/pdf", name)
-            except Exception as e:  # noqa: BLE001
-                print(f"  extraction failed for {name}: {e}")
-                extracted = {}
-            rec.extracted_json = extracted
-            rec.extracted_text = _text_for_rag(extracted, None)
-            rec.record_type = extracted.get("record_type")
-            rec.doc_date = extracted.get("doc_date")
-            rec.provider = extracted.get("provider")
-            rec.status = "confirmed"
+        for position, files in enumerate(_fixtures()):
+            csv_path = next(path for path in files if path.suffix == ".csv")
+            rows = storage.parse_lab_csv(csv_path.read_bytes())
+            patient_id = rows[0]["PATIENT"]
+            if db.get(Patient, (user.id, patient_id)) is None:
+                db.add(Patient(user_id=user.id, id=patient_id, position=position))
+            if position == 0 and not user.display_name:
+                user.display_name = patient_id
             db.commit()
-            await _reindex_chunks(rec, db)
-            print(f"seeded {name} -> type={rec.record_type} chunks indexed")
-        finally:
-            db.close()
-    print("Done. Sign in with:", EMAIL, "/", PASSWORD)
+
+            for source, kind in files.items():
+                matching = db.query(Record).filter_by(user_id=user.id, original_name=source.name)
+                record = matching.filter_by(patient_id=patient_id).first()
+                if record is None and position == 0:
+                    record = matching.filter_by(patient_id=None).first()
+                    if record:
+                        record.patient_id = patient_id
+                        db.commit()
+                if record is None:
+                    raw = source.read_bytes()
+                    stored = f"{uuid.uuid4().hex}{source.suffix}"
+                    (storage.user_dir(user.id) / stored).write_bytes(raw)
+                    fields = {"title": source.stem, "record_type": kind}
+                    document_date = None
+                    if source == csv_path:
+                        fields["lab_rows"] = rows
+                    else:
+                        document_date = re.search(r"\d{4}-\d{2}-\d{2}", source.name)[0]
+                        fields["doc_date"] = document_date
+                    record = Record(
+                        user_id=user.id, patient_id=patient_id, original_name=source.name, stored_name=stored,
+                        content_type=storage.ALLOWED_EXT[source.suffix[1:]], size_bytes=len(raw),
+                        extracted_json=fields, extracted_text=_text_for_rag(fields, None), record_type=kind,
+                        doc_date=document_date, status="confirmed",
+                    )
+                    db.add(record)
+                    db.commit()
+
+                indexed = db.query(Chunk.id).filter_by(record_id=record.id, embedding_model=retrieval.embedding_model())
+                if indexed.filter(Chunk.dim > 0).first() is None:
+                    await retrieval.index_record(record, db)
+                    print(f"Indexed {patient_id} / {source.name}", flush=True)
+
+    print("Sign in with:", EMAIL, "/", PASSWORD)
 
 
 if __name__ == "__main__":

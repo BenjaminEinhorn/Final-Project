@@ -1,0 +1,75 @@
+DATE,PATIENT,ENCOUNTER,CATEGORY,CODE,DESCRIPTION,VALUE,UNITS,TYPE
+2017-09-04T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8b12-87f7f0217195,laboratory,32207-3,Platelet distribution width [Entitic volume] in Blood by Automated count,16.0,fL,numeric
+2017-09-04T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8b12-87f7f0217195,laboratory,32623-1,Platelet [Entitic mean volume] in Blood by Automated count,10.6,fL,numeric
+2017-09-04T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8b12-87f7f0217195,laboratory,4544-3,Hematocrit [Volume Fraction] of Blood by Automated count,39.0,%,numeric
+2017-09-04T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8b12-87f7f0217195,laboratory,6690-2,Leukocytes [#/volume] in Blood by Automated count,5.3,10*3/uL,numeric
+2017-09-04T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8b12-87f7f0217195,laboratory,718-7,Hemoglobin [Mass/volume] in Blood,12.4,g/dL,numeric
+2017-09-04T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8b12-87f7f0217195,laboratory,777-3,Platelets [#/volume] in Blood by Automated count,414.6,10*3/uL,numeric
+2017-09-04T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8b12-87f7f0217195,laboratory,785-6,MCH [Entitic mass] by Automated count,32.1,pg,numeric
+2017-09-04T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8b12-87f7f0217195,laboratory,786-4,MCHC [Entitic Mass/volume] in Red Blood Cells by Automated count,34.0,g/dL,numeric
+2017-09-04T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8b12-87f7f0217195,laboratory,787-2,MCV [Entitic mean volume] in Red Blood Cells by Automated count,89.9,fL,numeric
+2017-09-04T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8b12-87f7f0217195,laboratory,788-0,Erythrocyte [DistWidth] in Blood by Automated count,39.1,fL,numeric
+2017-09-04T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8b12-87f7f0217195,laboratory,789-8,Erythrocytes [#/volume] in Blood by Automated count,4.4,10*6/uL,numeric
+2020-09-07T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8d7a-2ac0f6e3c682,laboratory,20565-8,Carbon dioxide  total [Moles/volume] in Blood,29.0,mmol/L,numeric
+2020-09-07T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8d7a-2ac0f6e3c682,laboratory,2069-3,Chloride [Moles/volume] in Blood,107.3,mmol/L,numeric
+2020-09-07T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8d7a-2ac0f6e3c682,laboratory,2339-0,Glucose [Mass/volume] in Blood,72.8,mg/dL,numeric
+2020-09-07T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8d7a-2ac0f6e3c682,laboratory,2947-0,Sodium [Moles/volume] in Blood,137.7,mmol/L,numeric
+2020-09-07T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8d7a-2ac0f6e3c682,laboratory,38483-4,Creatinine [Mass/volume] in Blood,0.9,mg/dL,numeric
+2020-09-07T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8d7a-2ac0f6e3c682,laboratory,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,6.3,%,numeric
+2020-09-07T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8d7a-2ac0f6e3c682,laboratory,49765-1,Calcium [Mass/volume] in Blood,9.4,mg/dL,numeric
+2020-09-07T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8d7a-2ac0f6e3c682,laboratory,6298-4,Potassium [Moles/volume] in Blood,4.1,mmol/L,numeric
+2020-09-07T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-8d7a-2ac0f6e3c682,laboratory,6299-2,Urea nitrogen [Mass/volume] in Blood,19.2,mg/dL,numeric
+2020-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-df9a-73b29ee1acda,laboratory,20570-8,Hematocrit [Volume Fraction] of Blood by calculation,35.9,%,numeric
+2020-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-df9a-73b29ee1acda,laboratory,32207-3,Platelet distribution width [Entitic volume] in Blood by Automated count,14.1,fL,numeric
+2020-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-df9a-73b29ee1acda,laboratory,32623-1,Platelet [Entitic mean volume] in Blood by Automated count,10.1,fL,numeric
+2020-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-df9a-73b29ee1acda,laboratory,6690-2,Leukocytes [#/volume] in Blood by Automated count,10.0,10*3/uL,numeric
+2020-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-df9a-73b29ee1acda,laboratory,718-7,Hemoglobin [Mass/volume] in Blood,11.4,g/dL,numeric
+2020-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-df9a-73b29ee1acda,laboratory,777-3,Platelets [#/volume] in Blood by Automated count,438.8,10*3/uL,numeric
+2020-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-df9a-73b29ee1acda,laboratory,785-6,MCH [Entitic mass] by Automated count,31.1,pg,numeric
+2020-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-df9a-73b29ee1acda,laboratory,786-4,MCHC [Entitic Mass/volume] in Red Blood Cells by Automated count,35.3,g/dL,numeric
+2020-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-df9a-73b29ee1acda,laboratory,787-2,MCV [Entitic mean volume] in Red Blood Cells by Automated count,82.9,fL,numeric
+2020-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-df9a-73b29ee1acda,laboratory,788-0,Erythrocyte [DistWidth] in Blood by Automated count,41.4,fL,numeric
+2020-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-df9a-73b29ee1acda,laboratory,789-8,Erythrocytes [#/volume] in Blood by Automated count,5.1,10*6/uL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,20565-8,Carbon dioxide  total [Moles/volume] in Blood,23.9,mmol/L,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,2069-3,Chloride [Moles/volume] in Blood,108.7,mmol/L,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,2339-0,Glucose [Mass/volume] in Blood,81.0,mg/dL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,2947-0,Sodium [Moles/volume] in Blood,136.1,mmol/L,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,32207-3,Platelet distribution width [Entitic volume] in Blood by Automated count,9.2,fL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,32623-1,Platelet [Entitic mean volume] in Blood by Automated count,11.7,fL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,38483-4,Creatinine [Mass/volume] in Blood,1.0,mg/dL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,4544-3,Hematocrit [Volume Fraction] of Blood by Automated count,37.7,%,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,5.9,%,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,49765-1,Calcium [Mass/volume] in Blood,9.0,mg/dL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,6298-4,Potassium [Moles/volume] in Blood,4.3,mmol/L,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,6299-2,Urea nitrogen [Mass/volume] in Blood,8.0,mg/dL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,6690-2,Leukocytes [#/volume] in Blood by Automated count,8.9,10*3/uL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,718-7,Hemoglobin [Mass/volume] in Blood,13.4,g/dL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,777-3,Platelets [#/volume] in Blood by Automated count,188.4,10*3/uL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,785-6,MCH [Entitic mass] by Automated count,31.9,pg,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,786-4,MCHC [Entitic Mass/volume] in Red Blood Cells by Automated count,35.6,g/dL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,787-2,MCV [Entitic mean volume] in Red Blood Cells by Automated count,86.6,fL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,788-0,Erythrocyte [DistWidth] in Blood by Automated count,41.2,fL,numeric
+2023-09-11T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-a143-3963bfb2d2bc,laboratory,789-8,Erythrocytes [#/volume] in Blood by Automated count,4.9,10*6/uL,numeric
+2024-04-22T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-cd25-3a0351e9f37f,laboratory,20565-8,Carbon dioxide  total [Moles/volume] in Blood,21.1,mmol/L,numeric
+2024-04-22T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-cd25-3a0351e9f37f,laboratory,2069-3,Chloride [Moles/volume] in Blood,107.0,mmol/L,numeric
+2024-04-22T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-cd25-3a0351e9f37f,laboratory,2339-0,Glucose [Mass/volume] in Blood,66.8,mg/dL,numeric
+2024-04-22T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-cd25-3a0351e9f37f,laboratory,2947-0,Sodium [Moles/volume] in Blood,140.4,mmol/L,numeric
+2024-04-22T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-cd25-3a0351e9f37f,laboratory,38483-4,Creatinine [Mass/volume] in Blood,1.4,mg/dL,numeric
+2024-04-22T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-cd25-3a0351e9f37f,laboratory,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,6.3,%,numeric
+2024-04-22T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-cd25-3a0351e9f37f,laboratory,49765-1,Calcium [Mass/volume] in Blood,9.4,mg/dL,numeric
+2024-04-22T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-cd25-3a0351e9f37f,laboratory,6298-4,Potassium [Moles/volume] in Blood,3.7,mmol/L,numeric
+2024-04-22T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-cd25-3a0351e9f37f,laboratory,6299-2,Urea nitrogen [Mass/volume] in Blood,18.4,mg/dL,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,93.4,mg/dL,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,20565-8,Carbon dioxide  total [Moles/volume] in Blood,21.7,mmol/L,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,2069-3,Chloride [Moles/volume] in Blood,110.7,mmol/L,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,2085-9,Cholesterol in HDL [Mass/volume] in Serum or Plasma,47.5,mg/dL,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,2093-3,Cholesterol [Mass/volume] in Serum or Plasma,169.1,mg/dL,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,2339-0,Glucose [Mass/volume] in Blood,82.4,mg/dL,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,2571-8,Triglyceride [Mass/volume] in Serum or Plasma,141.0,mg/dL,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,2947-0,Sodium [Moles/volume] in Blood,141.7,mmol/L,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,128.4,mL/min/{1.73_m2},numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,38483-4,Creatinine [Mass/volume] in Blood,0.9,mg/dL,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,6.0,%,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,49765-1,Calcium [Mass/volume] in Blood,9.0,mg/dL,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,6298-4,Potassium [Moles/volume] in Blood,4.1,mmol/L,numeric
+2026-09-14T16:29:56Z,d53bb76a-8f04-a893-17c9-6cbc108bcf18,d53bb76a-8f04-a893-992b-6f45ac57400e,laboratory,6299-2,Urea nitrogen [Mass/volume] in Blood,11.8,mg/dL,numeric

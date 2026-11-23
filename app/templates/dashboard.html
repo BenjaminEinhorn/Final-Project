@@ -4,7 +4,7 @@
 <div class="flex items-start justify-between mb-6">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">Your dashboard</h1>
-    <p class="text-slate-500 text-sm mt-0.5">A calm, organized view of your health history.</p>
+    {% if patient_choices %}<p class="text-slate-600 text-sm mt-0.5">Viewing records for <strong>{{ active_member_name }}</strong></p>{% endif %}
   </div>
   <a href="/explain" class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm transition">Understand your records</a>
 </div>
@@ -29,10 +29,11 @@
 <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
   <div class="lg:col-span-2">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-      <h2 class="font-semibold text-slate-900 mb-1">Add a record</h2>
-      <p class="text-sm text-slate-500 mb-4">PDF, image, or Synthea lab CSV for one patient. Up to 10 MB. Synthetic data only.</p>
+      <h2 class="font-semibold text-slate-900 mb-1">Add a record{% if patient_choices %} for {{ active_member_name }}{% endif %}</h2>
+      <p class="text-sm text-slate-500 mb-4">PDF, image, or Synthea lab CSV for one family member. Up to 10 MB. Synthetic data only.</p>
       <form method="post" action="/upload" enctype="multipart/form-data" class="space-y-3" id="upload-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="selected_member" value="member:{{ active_patient }}">
         <label id="dropzone" class="block rounded-xl border-2 border-dashed border-teal-300 bg-teal-50/50 hover:bg-teal-50 transition cursor-pointer px-4 py-8 text-center">
           <span class="text-teal-600 font-semibold text-sm block">Drop file or click to select</span>
           <span class="text-slate-400 text-xs mt-1 block" id="dz-name">PDF · JPG · PNG · CSV</span>

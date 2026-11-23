@@ -2,11 +2,14 @@
 {% block title %}Understand your records · Visit Ready{% endblock %}
 {% block content %}
 <div class="max-w-3xl">
-  <h1 class="text-2xl font-bold text-slate-900 mb-6">Understand your records</h1>
+  <header class="mb-6">
+    <h1 class="text-2xl font-bold text-slate-900">Understand your records</h1>
+    {% if patient_choices %}<p class="mt-1 text-sm text-slate-600">Answering questions about <strong>{{ active_member_name }}</strong></p>{% endif %}
+  </header>
 
   <section id="ask-your-records" aria-labelledby="ask-heading" class="mb-6 rounded-2xl border border-teal-200 bg-teal-50/60 p-6">
     <h2 id="ask-heading" class="font-semibold text-slate-900">Ask across your records</h2>
-    <p id="ask-scope" class="text-sm text-slate-600 mt-1 mb-4">Use this for trends over time or comparisons across visits. The answer draws on every confirmed record for the selected patient.</p>
+    <p id="ask-scope" class="text-sm text-slate-600 mt-1 mb-4">Use this for trends over time or comparisons across visits. The answer draws on every confirmed record for the selected family member.</p>
     <form data-endpoint="/api/chat" data-patient="{{ active_patient }}" class="flex gap-2">
       <input type="text" value="{{ across_question or '' }}" required autocomplete="off" aria-label="Question across your records"
              aria-describedby="ask-scope" placeholder="How have my lab results changed over time?"
@@ -19,7 +22,7 @@
 
   <section aria-labelledby="search-heading" class="mb-6 rounded-2xl border border-slate-200 bg-white shadow-sm p-6">
     <h2 id="search-heading" class="font-semibold text-slate-900">Find a specific detail</h2>
-    <p id="search-scope" class="text-sm text-slate-600 mt-1 mb-4">Have a test, medication, or finding in mind? Search the selected patient’s records and see the passages behind the answer.</p>
+    <p id="search-scope" class="text-sm text-slate-600 mt-1 mb-4">Have a test, medication, or finding in mind? Search the selected family member’s records and see the passages behind the answer.</p>
     <form method="post" action="/api/explain/form" data-endpoint="/api/explain" data-patient="{{ active_patient }}" class="flex gap-2">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="patient_id" value="{{ active_patient }}">

@@ -340,7 +340,7 @@ def test_lab_csv_is_reviewed_and_compared_with_pdf(client, monkeypatch):
     csv_review = client.post("/upload", files={"file": ("labs.csv", csv_source, "text/csv")},
                              follow_redirects=False)
     csv_id, = _queued_records(client, csv_review)
-    assert "6 results for patient ID" in client.get(f"/records/{csv_id}/review").text
+    assert "6 lab results for" in client.get(f"/records/{csv_id}/review").text
     _confirm(client, csv_id)
     assert client.get(f"/records/{csv_id}/file").text == csv_source
     preview = client.get(f"/records/{csv_id}/preview")
@@ -407,7 +407,9 @@ def test_explain_search_switches_patient_and_reranks_only_their_records(client, 
     assert 'data-endpoint="/api/explain"' in first.text
     assert client.post("/patient", data={"patient_id": "unowned", "csrf_token": csrf}).status_code == 404
     page = client.get("/about-you")
-    assert page.text.count("<textarea") == 5
+    assert page.text.count("<textarea") == 9
+    assert "What do they usually eat and drink in a day?" in page.text
+    assert "Have they recently been around anyone who was sick?" in page.text
     context = client.post("/about-you", data={"patient_id": "patient-a", "movement": "I swim on Mondays",
                                                "csrf_token": csrf})
     assert "Your answers were saved." in context.text
@@ -480,3 +482,39 @@ def test_lab_reconciliation_keeps_conflicts_and_calculates_change():
     assert "2024-04-22 | HbA1c | CONFLICT | 6.1 % [2]; 6.3 % [4]" in result
     assert "Change -0.3 percentage points; 366 days elapsed" in result
     assert "9.9" not in result
+
+
+def test_family_member_names_and_csv_upload_scope(client):
+    from app import security
+    from app.db import Patient, SessionLocal, User
+
+    security.limiter.reset()
+    csrf = signup(client, "family-demo@b.com")
+    form = {"csrf_token": csrf}
+    assert "Add a Family Member" in client.get("/family").text
+    assert client.post("/family", data={**form, "action": "add", "name": "Sam"}).status_code == 200
+    with SessionLocal() as db:
+        uid = db.query(User).filter_by(email="family-demo@b.com").one().id
+        key = db.query(Patient).filter_by(user_id=uid, display_name="Sam").one().id
+
+    family = client.post("/family", data={**form, "action": "rename", "member_id": key, "name": "Sammy"})
+    assert "Sammy" in family.text
+    dashboard = client.post("/patient", data={**form, "patient_id": key, "page": "dashboard"})
+    assert "Viewing records for <strong>Sammy</strong>" in dashboard.text
+    caregiver = client.get("/about-you").text
+    assert "About Sammy" in caregiver and "What have you noticed about their sleep" in caregiver
+
+    header = "DATE,PATIENT,DESCRIPTION,VALUE,UNITS\n"
+    csv = header + "2026-09-01,source-sam,HbA1c,6.1,%\n"
+    upload = ("sam.csv", csv, "text/csv")
+    stale = client.post("/upload", files={"file": upload}, data={"selected_member": "member:"})
+    assert stale.status_code == 409
+    queued = client.post("/upload", files={"file": upload}, data={"selected_member": f"member:{key}"})
+    assert "sam.csv" in queued.text
+    wrong_csv = ("wrong.csv", csv.replace("source-sam", "source-other"), "text/csv")
+    assert client.post("/upload", files={"file": wrong_csv}).status_code == 400
+
+    own = client.post("/patient", data={**form, "patient_id": "", "page": "dashboard"})
+    assert "sam.csv" not in own.text
+    assert "What do you usually eat and drink in a day?" in client.get("/about-you").text
+    assert client.post("/upload", files={"file": upload}).status_code == 400

@@ -18,7 +18,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 from starlette import status
 
-from .. import config, security
+from .. import config, patients, security
 from ..db import Record, User, get_db
 
 router = APIRouter()
@@ -26,7 +26,10 @@ router = APIRouter()
 
 def _card_data(db: Session, user: User) -> dict:
     """Assemble the emergency card contents from profile + confirmed records."""
-    records = (db.query(Record).filter(Record.user_id == user.id, Record.status == "confirmed")
+    members = patients.collections(db, user.id)
+    owner_collection = (members[0] or None) if members else None
+    records = (db.query(Record).filter(Record.user_id == user.id, Record.status == "confirmed",
+                                       Record.patient_id == owner_collection)
                .order_by(Record.created_at.desc()).all())
     meds = OrderedDict()
     dx = OrderedDict()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import uuid
 from itertools import islice
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from starlette import status
 from starlette.concurrency import run_in_threadpool
 
 from .. import config, patient_context, patients, security, storage
-from ..db import PatientContext, Record, get_db
+from ..db import Patient, PatientContext, Record, get_db
 
 router = APIRouter()
 
@@ -28,7 +29,10 @@ def _tpl(request: Request, name: str, **ctx):
 
 def _patient_context(request: Request, db: Session, uid: str) -> dict:
     choices = patients.collections(db, uid)
-    return {"patient_choices": choices, "active_patient": patients.selected(request, choices) or ""}
+    labels = patients.labels(db, uid, choices)
+    active = patients.selected(request, choices) or ""
+    return {"patient_choices": choices, "patient_labels": labels, "active_patient": active,
+            "active_member_name": labels.get(active, "Me")}
 
 
 @router.post("/patient")
@@ -39,11 +43,49 @@ async def switch_patient(request: Request, patient_id: str = Form(""), csrf_toke
         raise HTTPException(403, "CSRF check failed")
     if patient_id not in patients.collections(db, uid):
         raise HTTPException(404, "Patient collection not found")
-    destination = page if page in {"dashboard", "timeline", "explain", "about-you"} else "dashboard"
+    destination = page if page in {"dashboard", "timeline", "explain", "about-you", "family"} else "dashboard"
     response = RedirectResponse(f"/{destination}", status_code=303)
     response.set_cookie(patients.COOKIE, patient_id, httponly=True, samesite="lax",
                         secure=config.SECURE_COOKIES)
     return response
+
+
+@router.get("/family", response_class=HTMLResponse)
+async def family_page(request: Request, db: Session = Depends(get_db)):
+    uid = security.require_user(request)
+    return _tpl(request, "family.html", current="family", **_patient_context(request, db, uid))
+
+
+@router.post("/family")
+async def save_family_member(request: Request, action: str = Form(...), name: str = Form(..., max_length=80),
+                             member_id: str = Form(""), csrf_token: str = Form(""),
+                             db: Session = Depends(get_db)):
+    uid = security.require_user(request)
+    if not security.verify_csrf(request, csrf_token):
+        raise HTTPException(403, "CSRF check failed")
+    name = name.strip()
+    if not name:
+        raise HTTPException(400, "Enter a name for the family member.")
+    members = db.query(Patient).filter_by(user_id=uid).all()
+    if action == "add":
+        if not members:
+            db.add(Patient(user_id=uid, id="", position=0, display_name="Me"))
+        key = f"family-{uuid.uuid4()}"
+        position = max((member.position for member in members), default=0) + 1
+        db.add(Patient(user_id=uid, id=key, position=position, display_name=name))
+    elif action == "rename":
+        member = db.get(Patient, (uid, member_id))
+        if member is None:
+            if member_id:
+                raise HTTPException(404, "Family member not found")
+            member = Patient(user_id=uid, id="", position=0)
+            db.add(member)
+        member.display_name = name
+    else:
+        raise HTTPException(400, "Unknown family action")
+    db.commit()
+    security.audit(db, uid, "save_family_member", None)
+    return RedirectResponse("/family", status_code=303)
 
 
 @router.get("/about-you", response_class=HTMLResponse)
@@ -51,7 +93,8 @@ async def about_you(request: Request, saved: bool = False, db: Session = Depends
     uid = security.require_user(request)
     selection = _patient_context(request, db, uid)
     entry = db.get(PatientContext, (uid, selection["active_patient"]))
-    return _tpl(request, "about_you.html", current="about-you", questions=patient_context.QUESTIONS,
+    questions = patient_context.questions_for(selection["active_patient"]).items()
+    return _tpl(request, "about_you.html", current="about-you", questions=questions,
                 answers=entry.answers if entry else {}, dates=(entry.answer_dates or {}) if entry else {},
                 max_length=patient_context.MAX_ANSWER_LENGTH, saved=saved, **selection)
 
@@ -73,7 +116,7 @@ async def save_about_you(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(409, "The selected patient changed. Reopen About you before saving.")
 
     answers = {}
-    for key, _ in patient_context.QUESTIONS:
+    for key in patient_context.questions_for(active_patient):
         response = form.get(key, "")
         if not isinstance(response, str) or len(response) > patient_context.MAX_ANSWER_LENGTH:
             raise HTTPException(400, "Keep each answer to 600 characters or fewer.")
@@ -132,7 +175,9 @@ async def review_page(request: Request, record_id: str, db: Session = Depends(ge
     rec = db.query(Record).filter(Record.id == record_id, Record.user_id == uid).first()
     if not rec:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found")
-    return _tpl(request, "review.html", rec=rec, extracted=rec.extracted_json or {}, current="records")
+    labels = patients.labels(db, uid, patients.collections(db, uid))
+    return _tpl(request, "review.html", rec=rec, extracted=rec.extracted_json or {}, current="records",
+                record_member_name=labels.get(rec.patient_id or "", "Me"))
 
 
 def _csv_head(path: Path) -> tuple[list[str], list[list[str]], bool]:

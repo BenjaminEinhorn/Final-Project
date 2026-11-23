@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, LargeBinary, String, Text, create_engine, inspect, text
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from . import config
@@ -40,9 +40,12 @@ class User(Base):
 
 class Patient(Base):
     __tablename__ = "patients"
+    __table_args__ = (Index("ix_patients_user_source", "user_id", "source_patient_id", unique=True),)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), primary_key=True)
     id: Mapped[str] = mapped_column(String(120), primary_key=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
+    display_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    source_patient_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
 
 class PatientContext(Base):
@@ -107,6 +110,8 @@ def init_db() -> None:
     Base.metadata.create_all(engine)
     migrate_users()
     _add_columns("records", {"patient_id": "VARCHAR(120)"})
+    _add_columns("patients", {"display_name": "VARCHAR(80)", "source_patient_id": "VARCHAR(120)"})
+    next(iter(Patient.__table__.indexes)).create(engine, checkfirst=True)
     _add_columns("chunks", {"source": "VARCHAR(120)", "embedding_model": "VARCHAR(255)"})
     _add_columns("patient_context", {"answer_dates": "JSON", "answer_vectors": "JSON"})
 

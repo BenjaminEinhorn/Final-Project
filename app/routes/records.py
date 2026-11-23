@@ -5,10 +5,12 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from starlette import status
 
 from .. import config, llm, patients, retrieval, security, storage
-from ..db import Chunk, Record, get_db
+from ..db import Chunk, Patient, Record, get_db
 
 router = APIRouter()
 
@@ -67,14 +69,23 @@ def _render_page_png(path, content_type: str, max_dimension: int | None = None) 
 async def upload_record(
     request: Request,
     file: UploadFile,
+    selected_member: str | None = Form(None),
     db: Session = Depends(get_db),
 ):
     uid = security.require_user(request)
-    stored, ext, ctype, size, rows = storage.store_upload(uid, file)
     patient_id = patients.selected(request, patients.collections(db, uid))
-    if rows and patient_id and rows[0]["PATIENT"] != patient_id:
-        storage.delete_file(uid, stored)
-        raise HTTPException(400, "The CSV patient ID does not match the selected patient.")
+    if selected_member is not None and selected_member != f"member:{patient_id or ''}":
+        raise HTTPException(409, "The selected family member changed. Reload the Dashboard before uploading.")
+    stored, ext, ctype, size, rows = storage.store_upload(uid, file)
+    if rows and (patient_id or db.get(Patient, (uid, "")) is not None):
+        try:
+            _check_csv_member(db, uid, patient_id or "", rows[0]["PATIENT"])
+        except (HTTPException, IntegrityError) as exc:
+            db.rollback()
+            storage.delete_file(uid, stored)
+            if isinstance(exc, HTTPException):
+                raise
+            raise HTTPException(400, "This CSV ID is already linked to another family member.") from exc
     rec = Record(user_id=uid, patient_id=patient_id, original_name=file.filename or "untitled", stored_name=stored,
                  content_type=ctype, size_bytes=size)
     if rows is not None:
@@ -104,6 +115,27 @@ async def upload_record(
             # Keep the upload; extraction can be retried from the review page.
             pass
     return queue
+
+
+def _check_csv_member(db: Session, uid: str, member_id: str, source_id: str) -> None:
+    if member_id and not member_id.startswith("family-"):
+        if source_id != member_id:
+            raise HTTPException(400, "The CSV belongs to a different family member.")
+        return
+    if len(source_id) > 120:
+        raise HTTPException(400, "The CSV patient ID exceeds 120 characters.")
+    other = db.query(Patient.id).filter(
+        Patient.user_id == uid, Patient.id != member_id,
+        or_(Patient.id == source_id, Patient.source_patient_id == source_id),
+    ).first()
+    if other:
+        raise HTTPException(400, "This CSV ID is already linked to another family member.")
+    updated = db.query(Patient).filter(
+        Patient.user_id == uid, Patient.id == member_id,
+        or_(Patient.source_patient_id.is_(None), Patient.source_patient_id == source_id),
+    ).update({"source_patient_id": source_id})
+    if not updated:
+        raise HTTPException(400, "The CSV belongs to a different family member.")
 
 
 @router.post("/records/{record_id}/confirm")

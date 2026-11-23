@@ -2,8 +2,8 @@
 {% block title %}About you · Visit Ready{% endblock %}
 {% block content %}
 <div class="max-w-3xl">
-  <h1 class="text-2xl font-bold text-slate-900">About you</h1>
-  <p class="mt-1 mb-6 text-sm text-slate-600">Your records show what was documented at a visit. These optional answers add what daily life is like for you. Visit Ready can use them to make record explanations more relevant and ask better follow-up questions.</p>
+  <h1 class="text-2xl font-bold text-slate-900">{{ 'About ' ~ active_member_name if active_member_name != 'Me' else 'About you' }}</h1>
+  <p class="mt-1 mb-6 text-sm text-slate-600">{% if active_patient %}Answer about {{ active_member_name }}. You can share what you’ve noticed or what they’ve told you.{% else %}Share what your daily life is like to add context to your records.{% endif %}</p>
   {% if saved %}
   <p role="status" class="mb-4 rounded-lg bg-teal-50 px-4 py-3 text-sm text-teal-800">Your answers were saved.</p>
   {% endif %}
@@ -29,7 +29,7 @@
   </form>
   <section class="mt-6 rounded-xl border border-teal-200 bg-teal-50 px-5 py-4">
     <h2 class="font-semibold text-slate-900">See what your records might prompt you to add</h2>
-    <p class="mt-1 mb-3 text-sm text-slate-600">Get one question about your daily life based on what’s in your confirmed records. Come back here to add anything you want to share.</p>
+    <p class="mt-1 mb-3 text-sm text-slate-600">Get one follow-up question based on {{ 'their' if active_patient else 'your' }} confirmed records. Come back here to add anything you want to share.</p>
     <a href="/explain?follow_up=1#ask-your-records" class="font-medium text-sm text-teal-700 underline">Ask for a follow-up question</a>
   </section>
 </div>

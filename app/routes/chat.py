@@ -83,8 +83,9 @@ async def _find_detail(request: Request, payload: ChatIn, db: Session, uid: str)
                           if record.content_type == "text/csv" else chunk.content})
 
     message = (
-        f"Patient's question: {payload.message}\n\n"
-        "Answer in plain language using the retrieved excerpts below. Cite each record fact with [n]. "
+        f"Question about the selected family member: {payload.message}\n\n"
+        "Answer in plain language using the retrieved excerpts below. The person asking may be a caregiver. "
+        "Cite each record fact with [n]. "
         "Distinguish facts stated in the sources from interpretations, and label any interpretation "
         "with the evidence and what is uncertain. If evidence is missing, conflicting, or too limited "
         "to answer, say exactly what is uncertain and do not guess. Do not assume retrieved excerpts "
@@ -183,7 +184,8 @@ async def chat_endpoint(request: Request, payload: ChatIn, db: Session = Depends
     lived_context = patient_context.prompt_context(db, uid, records[0].patient_id or "")
     user_msg = (
         f"Question: {payload.message}\n\n"
-        "Review all the following confirmed records and use every relevant source. "
+        "Review the confirmed records for the selected family member and use every relevant source. "
+        "The person asking may be a caregiver. "
         "Use the date explicitly associated with each result in the document, or the recorded "
         "document date when the result has no separate date. Never infer a date from the upload "
         "order, filename, or citation number. Keep undated results out of chronological comparisons. "

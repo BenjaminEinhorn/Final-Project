@@ -7,7 +7,7 @@
   <h1 class="text-2xl font-bold text-slate-900 mt-2 mb-1">{{ 'Review lab results' if labs else 'Review the AI extraction' }}</h1>
   <p class="text-slate-500 text-sm mb-6">
     {% if labs %}
-    {{ labs|length }} results for patient ID <b class="text-slate-700 break-all">{{ labs[0]['PATIENT'] }}</b>.
+    {{ labs|length }} lab results for <b class="text-slate-700 break-all">{{ record_member_name }}</b>.
     Confirm the import to include these results in Understand Your Records.
     {% else %}
     The model read <b class="text-slate-700">{{ rec.original_name }}</b> and pulled out the fields below.

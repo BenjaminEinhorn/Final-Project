@@ -2,7 +2,8 @@
 user's own confirmed records, with numbered citations back to those records.
 
 Design notes:
-- Only the signed-in user's CONFIRMED records are used (same rule as chat/explain).
+- Only the signed-in user's CONFIRMED records for the selected family member are used
+  (same rule as chat/explain/timeline).
 - Every record handed to the model gets a number [n]; the response returns that
   numbered source list so the UI can show exactly which records the brief used.
 - The not-medical-advice disclaimer is added server-side, so it is always present
@@ -20,8 +21,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette import status
 
-from .. import config, llm, security
+from .. import config, llm, patients, security
 from ..db import Record, get_db
+from .pages import _patient_context
 
 router = APIRouter()
 
@@ -49,9 +51,9 @@ class BriefIn(BaseModel):
     reason: str
 
 
-def _sources(db: Session, uid: str) -> list[Record]:
-    """The user's confirmed records, newest document date first (capped)."""
-    recs = db.query(Record).filter(Record.user_id == uid, Record.status == "confirmed").all()
+def _sources(request: Request, db: Session, uid: str) -> list[Record]:
+    """Confirmed records of the selected family member, newest document date first (capped)."""
+    recs = patients.records_for(request, db, uid).filter(Record.status == "confirmed").all()
     recs.sort(key=lambda r: (r.doc_date or "", r.created_at.isoformat() if r.created_at else ""), reverse=True)
     return recs[:MAX_SOURCES]
 
@@ -132,11 +134,12 @@ def _offline_brief(provider_type: str, reason: str, recs: list[Record]) -> str:
 @router.get("/visit-prep", response_class=HTMLResponse)
 async def visit_prep_page(request: Request, db: Session = Depends(get_db)):
     uid = security.require_user(request)
-    n_records = db.query(Record).filter(Record.user_id == uid, Record.status == "confirmed").count()
+    n_records = patients.records_for(request, db, uid).filter(Record.status == "confirmed").count()
     csrf = security.make_csrf_token(request.cookies.get(config.COOKIE_NAME) or "")
     return request.app.state.templates.TemplateResponse(request, "visit_prep.html", {
         "csrf_token": csrf, "current": "visit_prep", "provider_types": PROVIDER_TYPES,
         "n_records": n_records, "max_reason": MAX_REASON_CHARS, "disclaimer": DISCLAIMER,
+        **_patient_context(request, db, uid),
     })
 
 
@@ -155,7 +158,7 @@ async def visit_prep_brief(request: Request, payload: BriefIn, db: Session = Dep
     if len(reason) > MAX_REASON_CHARS:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Keep the reason under {MAX_REASON_CHARS} characters.")
 
-    recs = _sources(db, uid)
+    recs = _sources(request, db, uid)
     if not recs:
         return {"brief": "You don't have any confirmed records yet. Upload a record and confirm "
                          "its details first, then come back to prepare your visit.",

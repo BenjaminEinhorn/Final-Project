@@ -110,3 +110,35 @@ def test_visit_prep_brief_cites_own_records(client: TestClient):
 
     # timeline links to the brief
     assert 'href="/visit-prep"' in client.get("/timeline").text
+
+
+def test_visit_prep_uses_only_selected_family_member(client: TestClient):
+    # One account, two family members: the brief must only use the selected member's records.
+    import uuid
+
+    from app.db import Patient, Record, SessionLocal, User
+
+    signup(client, "prep-family@b.com")
+    db = SessionLocal()
+    try:
+        uid = db.query(User).filter_by(email="prep-family@b.com").one().id
+        db.add_all([Patient(user_id=uid, id="member-a", position=0, display_name="Alex"),
+                    Patient(user_id=uid, id="member-b", position=1, display_name="Blair")])
+        for member, name in (("member-a", "alex-lipids.pdf"), ("member-b", "blair-thyroid.pdf")):
+            db.add(Record(user_id=uid, patient_id=member, original_name=name,
+                          stored_name=f"{uuid.uuid4().hex}.pdf", content_type="application/pdf",
+                          size_bytes=1, status="confirmed", record_type="lab", doc_date="2026-09-15",
+                          extracted_json={"record_type": "lab", "title": name}))
+        db.commit()
+    finally:
+        db.close()
+
+    csrf = get_csrf(client, "/dashboard")
+    r = client.post("/patient", data={"patient_id": "member-b", "csrf_token": csrf, "page": "dashboard"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    r = client.post("/api/visit-prep", json={"provider_type": "Primary care", "reason": "checkup"},
+                    headers={"X-CSRF-Token": csrf})
+    assert r.status_code == 200
+    names = {s["title"] for s in r.json()["sources"]}
+    assert names == {"blair-thyroid.pdf"}

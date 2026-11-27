@@ -518,3 +518,121 @@ def test_family_member_names_and_csv_upload_scope(client):
     assert "sam.csv" not in own.text
     assert "What do you usually eat and drink in a day?" in client.get("/about-you").text
     assert client.post("/upload", files={"file": upload}).status_code == 400
+
+
+# ------------------------------------------------------- timeline filters (Task 3) -----
+# Users are created in the DB and logged in, because /signup is rate limited (10/min) and the
+# suite above already uses all ten. Records are inserted directly so these tests stay fast and
+# don't depend on the upload rate limit or the mock extractor (which returns no key values).
+
+
+def _login_new_user(client: TestClient, email: str, password: str = "correct-horse-9") -> str:
+    from app import security
+    from app.db import SessionLocal, User
+
+    db = SessionLocal()
+    try:
+        user = User(email=security.normalize_email(email), password_hash=security.hash_password(password))
+        db.add(user)
+        db.commit()
+        uid = user.id
+    finally:
+        db.close()
+    csrf = get_csrf(client, "/login")
+    r = client.post("/login", data={"email": email, "password": password, "csrf_token": csrf},
+                    follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("/dashboard")
+    return uid
+
+
+def _add_record(uid: str, name: str, record_type: str, doc_date: str,
+                key_values: list | None = None, provider: str | None = None) -> str:
+    import uuid
+
+    from app.db import Record, SessionLocal
+
+    db = SessionLocal()
+    try:
+        rec = Record(user_id=uid, original_name=name, stored_name=f"{uuid.uuid4()}.pdf",
+                     content_type="application/pdf", size_bytes=1, status="confirmed",
+                     record_type=record_type, doc_date=doc_date, provider=provider,
+                     extracted_json={"record_type": record_type, "key_values": key_values or []})
+        db.add(rec)
+        db.commit()
+        return rec.id
+    finally:
+        db.close()
+
+
+def test_timeline_filters_by_type_and_date_via_url(client: TestClient):
+    uid = _login_new_user(client, "timeline1@b.com")
+    _add_record(uid, "cbc_panel.pdf", "lab", "2026-09-15")
+    _add_record(uid, "chest_xray.pdf", "imaging", "2026-08-20")
+    _add_record(uid, "amoxicillin_rx.pdf", "prescription", "2026-07-02")
+
+    r = client.get("/timeline")
+    assert r.status_code == 200
+    assert all(n in r.text for n in ("cbc_panel.pdf", "chest_xray.pdf", "amoxicillin_rx.pdf"))
+
+    # type filter lives in the URL, and the form shows the active choice
+    r = client.get("/timeline?type=lab")
+    assert "cbc_panel.pdf" in r.text
+    assert "chest_xray.pdf" not in r.text and "amoxicillin_rx.pdf" not in r.text
+    assert 'value="lab" selected' in r.text
+    assert "Showing 1 of 3 records" in r.text
+
+    # date range (inclusive) uses the document date
+    r = client.get("/timeline?from=2026-08-01&to=2026-08-31")
+    assert "chest_xray.pdf" in r.text
+    assert "cbc_panel.pdf" not in r.text and "amoxicillin_rx.pdf" not in r.text
+
+    # a reversed range is swapped rather than returning nothing
+    r = client.get("/timeline?from=2026-09-30&to=2026-09-01")
+    assert "cbc_panel.pdf" in r.text and "chest_xray.pdf" not in r.text
+
+    # filters combine; no match shows its own empty state, not the "upload records" one
+    r = client.get("/timeline?type=lab&from=2026-10-01")
+    assert "No records match these filters" in r.text
+    assert "Your timeline is empty" not in r.text
+
+    # bad input is ignored, never a server error
+    r = client.get("/timeline?type=bogus&from=not-a-date")
+    assert r.status_code == 200
+    assert all(n in r.text for n in ("cbc_panel.pdf", "chest_xray.pdf", "amoxicillin_rx.pdf"))
+    assert "so it was ignored" in r.text
+
+
+def test_timeline_search_highlights_values_and_stays_private(client: TestClient):
+    uid = _login_new_user(client, "timeline2@b.com")
+    kvs = [{"name": "A1c", "value": "5.3", "unit": "%"},
+           {"name": "LDL", "value": "101", "unit": "mg/dL"},
+           {"name": "HDL", "value": "58", "unit": "mg/dL"},
+           {"name": "WBC", "value": "6.1", "unit": "K/uL"},
+           {"name": "Glucose", "value": "88", "unit": "mg/dL"}]
+    _add_record(uid, "metabolic_panel.pdf", "lab", "2026-09-15", key_values=kvs,
+                provider="Boulder Community Health")
+    _add_record(uid, "knee_mri.pdf", "imaging", "2026-06-10")
+
+    # search matches an extracted value; only that value is highlighted
+    r = client.get("/timeline?q=a1c")
+    assert "metabolic_panel.pdf" in r.text and "knee_mri.pdf" not in r.text
+    assert r.text.count('data-match="true"') == 1
+    assert re.search(r'data-match="true"[^>]*>A1c:', r.text)
+
+    # every extracted value is shown, not just the first four
+    assert "Glucose:" in r.text
+
+    # search also matches the provider; nothing is highlighted because no value matched
+    r = client.get("/timeline?q=boulder")
+    assert "metabolic_panel.pdf" in r.text and "knee_mri.pdf" not in r.text
+    assert 'data-match="true"' not in r.text
+
+    # the search box echoes input safely (autoescaped)
+    r = client.get("/timeline?q=<script>alert(1)</script>")
+    assert r.status_code == 200
+    assert "<script>alert(1)</script>" not in r.text and "&lt;script&gt;" in r.text
+
+    # another user's search never returns these records
+    _login_new_user(client, "timeline3@b.com")
+    r = client.get("/timeline?q=a1c")
+    assert "metabolic_panel.pdf" not in r.text

@@ -4,50 +4,71 @@
 <div class="max-w-5xl">
   <h1 class="text-2xl font-bold text-slate-900 mb-1">Emergency card</h1>
   <p class="text-slate-500 text-sm mb-6">
-    The essentials for an ER visit, assembled from your confirmed records. The QR code links
+    The essentials for an ER visit, assembled from the account holder’s confirmed records. The QR code links
     to a <b>read-only, 24-hour card</b> — it expires and every view is logged. Synthetic data only.
   </p>
 
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <form method="post" action="/emergency" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <div class="grid grid-cols-2 gap-4">
-        <div>
-          <label class="block text-sm font-medium text-slate-700 mb-1.5">Name on card</label>
-          <input name="display_name" value="{{ user.display_name or '' }}" placeholder="Alex Morgan" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-slate-700 mb-1.5">Blood type</label>
-          <input name="blood_type" value="{{ user.blood_type or '' }}" placeholder="O+" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
-        </div>
+    {% set fields = [
+      ('display_name', 'Name on card', 'text', ''),
+      ('blood_type', 'Blood type', 'text', ''),
+      ('allergies', 'Allergies', 'text', 'sm:col-span-2'),
+      ('emergency_contact_name', 'Emergency contact', 'text', ''),
+      ('emergency_contact_phone', 'Contact phone', 'tel', ''),
+      ('preferred_hospital', 'Preferred hospital / clinic', 'text', 'sm:col-span-2')
+    ] %}
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+      <div class="flex items-center justify-between gap-3 mb-5">
+        <h2 class="font-semibold text-slate-900">{{ 'Edit card details' if edit else 'Card details' }}</h2>
+        {% if not edit %}
+        <a href="/emergency?edit=1" class="rounded-lg border border-teal-600 px-4 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50">Edit details</a>
+        {% endif %}
       </div>
-      <div>
-        <label class="block text-sm font-medium text-slate-700 mb-1.5">Allergies</label>
-        <input name="allergies" value="{{ user.allergies or '' }}" placeholder="Penicillin, shellfish" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
-      </div>
-      <div class="grid grid-cols-2 gap-4">
-        <div>
-          <label class="block text-sm font-medium text-slate-700 mb-1.5">Emergency contact</label>
-          <input name="emergency_contact_name" value="{{ user.emergency_contact_name or '' }}" placeholder="Jordan Morgan" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+      {% if edit %}
+      <form method="post" action="/emergency">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+          {% for name, label, type, span in fields %}
+          <div class="{{ span }}">
+            <label for="emergency-{{ name }}" class="block text-sm font-medium text-slate-700 mb-1.5">{{ label }}</label>
+            <input id="emergency-{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ user|attr(name) or '' }}" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+          </div>
+          {% endfor %}
         </div>
-        <div>
-          <label class="block text-sm font-medium text-slate-700 mb-1.5">Contact phone</label>
-          <input name="emergency_contact_phone" value="{{ user.emergency_contact_phone or '' }}" placeholder="(555) 010-1234" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+        <div class="mt-5 flex items-center gap-4">
+          <button class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-5 py-2.5">Save card</button>
+          <a href="/emergency" class="text-sm font-medium text-slate-600 hover:underline">Cancel</a>
         </div>
-      </div>
-      <div>
-        <label class="block text-sm font-medium text-slate-700 mb-1.5">Preferred hospital / clinic</label>
-        <input name="preferred_hospital" value="{{ user.preferred_hospital or '' }}" placeholder="Boulder Community Health" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
-      </div>
-      <button class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-5 py-2.5 shadow-sm transition">Save card</button>
-    </form>
+      </form>
+      {% else %}
+      <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+        {% for name, label, type, span in fields %}
+        {% set value = user|attr(name) %}
+        <div class="{{ span }}">
+          <dt class="text-sm text-slate-500">{{ label }}</dt>
+          <dd class="mt-1 text-sm break-words {{ 'font-medium text-slate-900' if value else 'text-slate-500' }}">{{ value or 'Not provided' }}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+      {% endif %}
+    </section>
 
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col items-center justify-center text-center">
       <img src="/emergency/qr.png" alt="Emergency card QR code" class="w-52 h-52 rounded-xl border border-slate-200 p-2" id="emergency-qr">
       <p class="text-sm font-semibold text-slate-800 mt-4">Show this to ER staff</p>
       <p class="text-xs text-slate-400 mt-1 max-w-xs">Scanning opens your emergency card — read-only, expires in 24 hours, every view logged. The QR itself contains no health data.</p>
       <a href="{{ link_url }}" target="_blank" class="mt-3 text-xs text-teal-600 hover:underline break-all">{{ link_url }}</a>
-      <div class="mt-4 flex gap-3">
+      <div class="mt-4 flex flex-wrap justify-center gap-2">
+        <button type="button" id="share-emergency-qr" hidden class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">Share QR image</button>
+        <a id="download-emergency-qr" href="/emergency/qr.png" download="emergency-card-qr.png" class="rounded-lg border border-teal-600 px-4 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50">Download QR image</a>
+        <a href="{{ email_url }}" class="rounded-lg border border-teal-600 px-4 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50">Email card link</a>
+      </div>
+      <p class="mt-2 text-xs text-slate-500">To email the QR itself, share it to your mail app or download and attach the PNG.</p>
+      {% if local_link %}
+      <p class="mt-2 text-xs text-amber-800">This card link only opens on this computer. Recipients need a reachable address to open it.</p>
+      {% endif %}
+      <p id="emergency-share-status" role="status" class="mt-2 text-xs text-slate-600"></p>
+      <div class="mt-4 flex flex-wrap justify-center gap-3">
         <button type="button" id="print-card" class="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:border-teal-300 hover:text-teal-700 font-medium">Print card</button>
         <a href="/emergency/lockscreen" class="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 hover:border-teal-300 hover:text-teal-700 font-medium">Lock-screen view</a>
       </div>

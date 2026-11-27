@@ -9,6 +9,7 @@ Privacy & security posture (details in SECURITY.md):
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -49,6 +50,9 @@ def _rate_limit_handler(request: Request, exc: Exception):  # noqa: ARG001
 app.add_exception_handler(RateLimitExceeded, _rate_limit_handler)
 
 templates = Jinja2Templates(directory=str(config.BASE_DIR / "app" / "templates"))
+templates.env.globals["app_js_version"] = hashlib.sha256(
+    (config.BASE_DIR / "app" / "static" / "app.js").read_bytes()
+).hexdigest()[:12]
 app.state.templates = templates
 app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "app" / "static")), name="static")
 

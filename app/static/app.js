@@ -9,6 +9,13 @@
     return { "Content-Type": "application/json", "X-CSRF-Token": CSRF };
   }
 
+  var patientSelect = document.getElementById("patient-select");
+  if (patientSelect) {
+    patientSelect.addEventListener("change", function () {
+      patientSelect.form.requestSubmit();
+    });
+  }
+
   function el(tag, cls, text) {
     var node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -39,17 +46,16 @@
     });
     input.addEventListener("change", function () {
       var f = input.files[0];
-      dzName.textContent = f ? f.name + " (" + (f.size / 1024).toFixed(1) + " KB)" : "PDF · JPG · PNG";
+      dzName.textContent = f ? f.name + " (" + (f.size / 1024).toFixed(1) + " KB)" : "PDF · JPG · PNG · CSV";
     });
   }
 
   /* ---------------- chat ---------------- */
-  var chatForm = document.getElementById("chat-form");
-  if (chatForm) {
-    var input = document.getElementById("chat-input");
-    var log = document.getElementById("chat-log");
-    var empty = document.getElementById("chat-empty");
-    var send = document.getElementById("chat-send");
+  document.querySelectorAll("form[data-endpoint]").forEach(function (chatForm) {
+    var input = chatForm.querySelector("input[type=text]");
+    var log = chatForm.parentElement.querySelector("[data-answer-log]");
+    var send = chatForm.querySelector("button[type=submit]");
+    var sendLabel = send.textContent;
 
     function bubble(role, text, citations) {
       var wrap = el("div", role === "user" ? "flex justify-end" : "flex justify-start");
@@ -59,11 +65,21 @@
       inner.innerHTML = mdLight(text);
       if (citations && citations.length) {
         var row = el("div", "flex flex-wrap gap-2 mt-2.5");
-        citations.forEach(function (c) {
-          var a = el("a", "rounded-full bg-teal-50 text-teal-700 text-xs font-medium px-2.5 py-1 hover:bg-teal-100", c.title);
+        citations.forEach(function (c, index) {
+          var label = "[" + (index + 1) + "] " + c.title + (c.source ? " · " + c.source : "");
+          var a = el("a", "rounded-full bg-teal-50 text-teal-700 text-xs font-medium px-2.5 py-1 hover:bg-teal-100", c.excerpt ? "Open record" : label);
           a.href = "/records/" + c.id + "/review";
           a.target = "_blank";
-          row.appendChild(a);
+          a.rel = "noopener";
+          if (c.excerpt) {
+            var details = el("details", "w-full rounded-lg border border-slate-200 px-3 py-2 text-xs");
+            details.appendChild(el("summary", "cursor-pointer text-teal-700 font-medium", label));
+            details.appendChild(el("p", "whitespace-pre-wrap my-2", c.excerpt));
+            details.appendChild(a);
+            row.appendChild(details);
+          } else {
+            row.appendChild(a);
+          }
         });
         inner.appendChild(row);
       }
@@ -74,24 +90,25 @@
     chatForm.addEventListener("submit", function (e) {
       e.preventDefault();
       var msg = input.value.trim();
-      if (!msg) return;
-      if (empty) empty.remove();
+      if (!msg || send.disabled) return;
       log.appendChild(bubble("user", msg));
       input.value = "";
       send.disabled = true;
+      send.textContent = send.dataset.pendingLabel || "Asking…";
       var wait = bubble("assistant", "Thinking… (grounded in your records)");
       log.appendChild(wait);
       log.scrollTop = log.scrollHeight;
 
-      fetch("/api/chat", {
+      fetch(chatForm.dataset.endpoint, {
         method: "POST",
         headers: jsonHeaders(),
-        body: JSON.stringify({ message: msg }),
+        body: JSON.stringify({ message: msg, patient_id: chatForm.dataset.patient }),
       })
         .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
         .then(function (res) {
           wait.remove();
           if (!res.ok) {
+            if (!input.value) input.value = msg;
             log.appendChild(bubble("assistant", "Something went wrong: " + (res.d.detail || res.d.message || "error")));
             return;
           }
@@ -100,23 +117,36 @@
         })
         .catch(function () {
           wait.remove();
-          log.appendChild(bubble("assistant", "Network error — is the server reachable?"));
+          if (!input.value) input.value = msg;
+          log.appendChild(bubble("assistant", "The request failed. Your question is ready to retry."));
         })
-        .finally(function () { send.disabled = false; });
+        .finally(function () {
+          send.disabled = false;
+          send.textContent = sendLabel;
+        });
     });
-  }
+  });
 
   /* ---------------- explain (timeline + explain page) ---------------- */
   function runExplain(recordId, targetEl, loadingEl) {
     if (loadingEl) loadingEl.classList.remove("hidden");
-    fetch("/records/" + recordId + "/explain", {
+    return fetch("/records/" + recordId + "/explain", {
       method: "POST",
       headers: jsonHeaders(),
     })
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (!r.ok) throw new Error("Explanation request failed");
+        return r.json();
+      })
       .then(function (d) {
         if (loadingEl) loadingEl.classList.add("hidden");
         targetEl.innerHTML = mdLight(d.explanation || "No explanation returned.");
+        if (d.coverage) {
+          targetEl.appendChild(el("p", "mt-4 text-xs text-slate-500", d.coverage));
+          var source = el("a", "text-xs font-medium text-teal-700 underline", "Preview source record");
+          source.href = "/records/" + recordId + "/preview";
+          targetEl.appendChild(source);
+        }
         targetEl.classList.remove("hidden");
       })
       .catch(function () {
@@ -154,10 +184,15 @@
     explainBtn.addEventListener("click", function () {
       var id = select.value;
       if (!id) return;
+      explainBtn.disabled = true;
+      select.disabled = true;
       result.classList.remove("hidden");
       body.textContent = "";
       loading.classList.remove("hidden");
-      runExplain(id, body, loading);
+      runExplain(id, body, loading).finally(function () {
+        select.disabled = false;
+        explainBtn.disabled = false;
+      });
     });
   }
 
@@ -234,4 +269,30 @@
   document.querySelectorAll("#print-card").forEach(function (btn) {
     btn.addEventListener("click", function () { window.print(); });
   });
+
+  var shareQr = document.getElementById("share-emergency-qr");
+  if (shareQr && navigator.share && navigator.canShare) {
+    var downloadQr = document.getElementById("download-emergency-qr");
+    var shareStatus = document.getElementById("emergency-share-status");
+    fetch(downloadQr.href)
+      .then(function (response) {
+        if (!response.ok) throw new Error("QR image unavailable");
+        return response.blob();
+      })
+      .then(function (blob) {
+        var file = new File([blob], downloadQr.download, { type: "image/png" });
+        var shareData = { files: [file], title: "Emergency card QR" };
+        if (!navigator.canShare(shareData)) return;
+        shareQr.hidden = false;
+        shareQr.addEventListener("click", function () {
+          shareStatus.textContent = "";
+          navigator.share(shareData).catch(function (error) {
+            if (error.name !== "AbortError") {
+              shareStatus.textContent = "Download the QR image and attach it to your email.";
+            }
+          });
+        });
+      })
+      .catch(function () { shareQr.hidden = true; });
+  }
 })();

@@ -20,13 +20,28 @@
       </div>
     </div>
     <nav class="flex-1 px-3 py-4 space-y-1 text-sm font-medium">
+      {% if patient_choices|length > 1 %}
+      <form method="post" action="/patient" class="px-3 pb-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="page" value="{{ current }}">
+        <label for="patient-select" class="block mb-1 text-xs text-slate-500">Family Member</label>
+        <select id="patient-select" name="patient_id" class="w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">
+          {% for patient in patient_choices %}
+          <option value="{{ patient }}" {% if patient == active_patient %}selected{% endif %}>{{ patient_labels[patient] }}</option>
+          {% endfor %}
+        </select>
+        <noscript><button class="mt-2 text-xs text-teal-700">Switch Family Member</button></noscript>
+      </form>
+      {% endif %}
       {% for href, label, key in [
         ('/dashboard','Dashboard','dashboard'),
+        ('/family','Family Members','family'),
         ('/timeline','Health timeline','timeline'),
-        ('/chat','Ask your records','chat'),
-        ('/explain','Explain a record','explain'),
+        ('/explain','Understand your records','explain'),
         ('/visit-prep','Prepare for a visit','visit_prep'),
+        ('/about-you','About you','about-you'),
         ('/emergency','Emergency card','emergency'),
+        ('/tech-explanation','Tech explanation','tech-explanation'),
       ] %}
       <a href="{{ href }}" class="flex items-center gap-2.5 rounded-lg px-3 py-2 {% if current == key %}bg-teal-50 text-teal-700 shadow-sm{% else %}text-slate-500 hover:bg-slate-100{% endif %}">{{ label }}</a>
       {% endfor %}
@@ -48,6 +63,6 @@
 {% else %}
 {% block full %}{% endblock %}
 {% endif %}
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v={{ app_js_version }}"></script>
 </body>
 </html>

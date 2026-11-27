@@ -4,16 +4,13 @@
 <div class="flex items-start justify-between mb-6">
   <div>
     <h1 class="text-2xl font-bold text-slate-900">Your dashboard</h1>
-    <p class="text-slate-500 text-sm mt-0.5">A calm, organized view of your health history.</p>
+    {% if patient_choices %}<p class="text-slate-600 text-sm mt-0.5">Viewing records for <strong>{{ active_member_name }}</strong></p>{% endif %}
   </div>
   <div class="flex items-center gap-2">
     <a href="/visit-prep" class="rounded-lg border border-teal-200 bg-white hover:bg-teal-50 text-teal-700 text-sm font-semibold px-4 py-2.5 shadow-sm transition">Prepare for a visit</a>
-    <a href="/chat" class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm transition">Ask your records</a>
+    <a href="/explain" class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm transition">Understand your records</a>
   </div>
 </div>
-
-{% set ns = namespace(pending=0) %}
-{% for r in pending %}{% set ns.pending = ns.pending + 1 %}{% endfor %}
 
 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
   <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
@@ -21,8 +18,10 @@
     <div class="text-3xl font-bold text-slate-900 mt-1">{{ stats.records }}</div>
   </div>
   <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-    <div class="text-slate-400 text-xs font-medium uppercase tracking-wide">Awaiting review</div>
-    <div class="text-3xl font-bold text-slate-900 mt-1">{{ ns.pending }}</div>
+    <div class="text-slate-400 text-xs font-medium uppercase tracking-wide">
+      {% if pending %}<a href="#review-queue" class="hover:text-teal-700 hover:underline">Awaiting review</a>{% else %}Awaiting review{% endif %}
+    </div>
+    <div class="text-3xl font-bold text-slate-900 mt-1">{{ stats.pending }}</div>
   </div>
   <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
     <div class="text-slate-400 text-xs font-medium uppercase tracking-wide">Storage used</div>
@@ -33,14 +32,15 @@
 <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
   <div class="lg:col-span-2">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-      <h2 class="font-semibold text-slate-900 mb-1">Add a record</h2>
-      <p class="text-sm text-slate-500 mb-4">PDF, image, or scan — up to 10 MB. Synthetic data only in this prototype.</p>
+      <h2 class="font-semibold text-slate-900 mb-1">Add a record{% if patient_choices %} for {{ active_member_name }}{% endif %}</h2>
+      <p class="text-sm text-slate-500 mb-4">PDF, image, or Synthea lab CSV for one family member. Up to 10 MB. Synthetic data only.</p>
       <form method="post" action="/upload" enctype="multipart/form-data" class="space-y-3" id="upload-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="selected_member" value="member:{{ active_patient }}">
         <label id="dropzone" class="block rounded-xl border-2 border-dashed border-teal-300 bg-teal-50/50 hover:bg-teal-50 transition cursor-pointer px-4 py-8 text-center">
           <span class="text-teal-600 font-semibold text-sm block">Drop file or click to select</span>
-          <span class="text-slate-400 text-xs mt-1 block" id="dz-name">PDF · JPG · PNG</span>
-          <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required class="hidden">
+          <span class="text-slate-400 text-xs mt-1 block" id="dz-name">PDF · JPG · PNG · CSV</span>
+          <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.csv,application/pdf,image/jpeg,image/png,text/csv" required class="hidden">
         </label>
         <button class="w-full rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2.5 text-sm shadow-sm transition">Upload &amp; extract</button>
       </form>
@@ -48,22 +48,46 @@
   </div>
 
   <div class="lg:col-span-3 space-y-4">
-    {% if ns.pending %}
-    <div>
-      <h2 class="font-semibold text-slate-900 mb-2 flex items-center gap-2">
-        Needs your review
-        <span class="rounded-full bg-amber-100 text-amber-700 text-xs font-semibold px-2 py-0.5">{{ ns.pending }}</span>
-      </h2>
+    {% if pending %}
+    <section id="review-queue" aria-labelledby="review-queue-heading">
+      <h2 id="review-queue-heading" class="font-semibold text-slate-900 mb-2">Review queue</h2>
+      {% if uploaded %}
+      <p role="status" class="mb-3 rounded-lg bg-teal-50 px-3 py-2 text-sm text-teal-800">Upload added to the queue. You can review it now or keep uploading.</p>
+      {% endif %}
       {% for r in pending %}
-      <a href="/records/{{ r.id }}/review" class="block bg-white rounded-xl border border-amber-200 shadow-sm p-4 mb-3 hover:border-amber-300 transition">
-        <div class="flex items-center justify-between">
-          <div class="font-medium text-slate-800">{{ r.original_name }}</div>
-          <span class="text-xs text-amber-600 font-medium">AI extracted — confirm it</span>
+      <div class="bg-white rounded-xl border border-amber-200 shadow-sm p-4 mb-3">
+        <div class="flex items-center justify-between gap-3">
+          <a href="/records/{{ r.id }}/preview" class="font-medium text-slate-800 break-all hover:text-teal-700 hover:underline">{{ r.original_name }}</a>
+          <a href="/records/{{ r.id }}/review" class="shrink-0 text-xs text-amber-700 font-medium hover:underline">Review</a>
         </div>
-        <div class="text-slate-400 text-xs mt-1">Uploaded {{ r.created_at.strftime('%b %d, %Y') }} · {{ (r.size_bytes/1024)|round(1) }} KB</div>
-      </a>
+        <div class="text-slate-500 text-xs mt-1">
+          {% if r.status == 'flagged' %}<span class="font-medium text-amber-800">Flagged for follow-up</span> · {% endif %}
+          Uploaded {{ r.created_at.strftime('%b %d, %Y') }} · {{ (r.size_bytes/1024)|round(1) }} KB
+        </div>
+      </div>
       {% endfor %}
-    </div>
+    </section>
+    {% endif %}
+
+    {% if rejected %}
+    <details id="rejected-uploads" class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <summary class="cursor-pointer text-sm font-medium text-slate-700">Rejected uploads ({{ rejected|length }})</summary>
+      <ul class="mt-3 space-y-2 text-sm">
+        {% for r in rejected %}
+        <li class="rounded-lg border border-slate-200 px-3 py-2">
+          <a href="/records/{{ r.id }}/review" class="break-all text-teal-700 hover:underline">{{ r.original_name }}</a>
+          <details class="mt-1">
+            <summary class="w-fit cursor-pointer text-xs font-medium text-rose-700">Purge</summary>
+            <form method="post" action="/records/{{ r.id }}/purge" class="mt-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <p class="mb-2 text-xs text-slate-600">Permanently delete this file and its extracted data?</p>
+              <button class="rounded-lg bg-rose-700 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-800">Purge permanently</button>
+            </form>
+          </details>
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
     {% endif %}
 
     <h2 class="font-semibold text-slate-900 mb-2">Your records</h2>
@@ -75,11 +99,11 @@
           {{ {'lab':'L','imaging':'I','prescription':'Rx','vaccine':'V','visit':'V','other':'D'}.get(r.record_type,'D') }}
         </span>
         <div class="min-w-0 flex-1">
-          <div class="font-medium text-slate-800 truncate">{{ r.original_name }}</div>
-          <div class="text-xs text-slate-400">{{ r.record_type|capitalize }} · {{ r.doc_date or 'date unknown' }}{% if r.provider %} · {{ r.provider }}{% endif %}</div>
+          <a href="/records/{{ r.id }}/preview" class="block font-medium text-slate-800 truncate hover:text-teal-700 hover:underline">{{ r.original_name }}</a>
+          <div class="text-xs text-slate-400">{% if r.content_type == 'text/csv' %}Lab CSV · {{ (r.extracted_json or {}).get('lab_rows', [])|length }} results{% else %}{{ r.record_type|capitalize }} · {{ r.doc_date or 'date unknown' }}{% if r.provider %} · {{ r.provider }}{% endif %}{% endif %}</div>
         </div>
         <div class="flex items-center gap-2 text-xs">
-          <a href="/records/{{ r.id }}/file" class="text-slate-500 hover:text-teal-600 font-medium">View</a>
+          <a href="/records/{{ r.id }}/preview" class="text-slate-500 hover:text-teal-600 font-medium">Preview</a>
           <a href="/timeline#rec-{{ r.id }}" class="text-slate-500 hover:text-teal-600 font-medium">Timeline</a>
           <form method="post" action="/records/{{ r.id }}/delete" onsubmit="return confirm('Delete this record?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

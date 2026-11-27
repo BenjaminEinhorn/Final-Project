@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import io
 from collections import OrderedDict
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 from starlette import status
 
-from .. import config, security
+from .. import config, patients, security
 from ..db import Record, User, get_db
 
 router = APIRouter()
@@ -25,7 +26,10 @@ router = APIRouter()
 
 def _card_data(db: Session, user: User) -> dict:
     """Assemble the emergency card contents from profile + confirmed records."""
-    records = (db.query(Record).filter(Record.user_id == user.id, Record.status == "confirmed")
+    members = patients.collections(db, user.id)
+    owner_collection = (members[0] or None) if members else None
+    records = (db.query(Record).filter(Record.user_id == user.id, Record.status == "confirmed",
+                                       Record.patient_id == owner_collection)
                .order_by(Record.created_at.desc()).all())
     meds = OrderedDict()
     dx = OrderedDict()
@@ -188,7 +192,8 @@ async def emergency_wallpaper(request: Request, size: str = "iphone", db: Sessio
 
 
 def _public_url(request: Request, token: str) -> str:
-    return str(request.base_url).rstrip("/") + f"/e/{token}"
+    base = config.PUBLIC_BASE_URL or str(request.base_url)
+    return base.rstrip("/") + f"/e/{token}"
 
 
 def _tpl(request: Request, name: str, **ctx):
@@ -197,15 +202,20 @@ def _tpl(request: Request, name: str, **ctx):
 
 
 @router.get("/emergency", response_class=HTMLResponse)
-async def emergency_page(request: Request, db: Session = Depends(get_db)):
+async def emergency_page(request: Request, db: Session = Depends(get_db), edit: bool = False):
     uid = security.require_user(request)
     user = db.get(User, uid)
     if not user:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     token = security.make_emergency_token(uid)
     data = _card_data(db, user)
-    return _tpl(request, "emergency.html", user=user, data=data,
-                link_url=_public_url(request, token), current="emergency")
+    link_url = _public_url(request, token)
+    subject = quote("Emergency card")
+    body = quote(f"Open this read-only emergency card within 24 hours.\n\n{link_url}", safe="")
+    return _tpl(request, "emergency.html", user=user, data=data, edit=edit,
+                link_url=link_url, email_url=f"mailto:?subject={subject}&body={body}",
+                local_link=urlsplit(link_url).hostname in {"localhost", "127.0.0.1", "::1"},
+                current="emergency")
 
 
 @router.post("/emergency")

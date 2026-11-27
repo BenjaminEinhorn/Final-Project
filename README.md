@@ -20,11 +20,23 @@ understandable health history.
 ```bash
 uv sync                 # install dependencies
 cp .env.example .env    # add your course API keys
-uv run python seed.py   # creates demo account + 3 synthetic records
+uv run python seed.py   # creates three synthetic patient collections under one demo account
 uv run uvicorn app.main:app --port 8000
 ```
 
 Open http://127.0.0.1:8000 — demo login: `demo@visitready.local` / `demo-pass-123`.
+
+Use the Patient ID dropdown to switch collections. The first patient has a Synthea
+lab CSV and five companion PDFs. Each additional patient has a lab CSV and two
+dated PDFs. Under Understand Your Records, ask whether the first patient's CSV and PDF agree
+on the April 22, 2024 HbA1c result. The PDF contains a deliberate transcription mismatch.
+
+Find a Specific Detail searches the selected patient's indexed PDF passages, CSV rows,
+and reviewed extraction text. It combines keyword ranking with exact FAISS cosine search
+over the selected patient's embeddings, then uses the
+course reranker when `LLM_RERANK_API_KEY` and `VR_RERANK_ENABLED=true` are set.
+Set `LLM_EMBED_API_KEY` before seeding for course embeddings. The demo stores
+vectors in SQLite and falls back to local hashed vectors when no embedding key is set.
 
 No course keys? The app degrades to an offline mock mode so the flows still work
 (responses are marked `[offline mode]`).

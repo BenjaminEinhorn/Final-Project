@@ -19,7 +19,12 @@ def _fresh_rate_limits():
 def _upload_and_confirm(client: TestClient, csrf: str, name: str, **fields) -> str:
     r = client.post("/upload", files={"file": (name, tiny_pdf(), "application/pdf")},
                     data={"csrf_token": csrf}, follow_redirects=False)
-    record_id = re.search(r"/records/([0-9a-f-]+)/review", r.headers["location"]).group(1)
+    # Uploads now land in the dashboard review queue; each helper call confirms right away,
+    # so the queue holds only this upload.
+    assert r.status_code == 303 and r.headers["location"] == "/dashboard?uploaded=1#review-queue"
+    queued = re.findall(r"/records/([0-9a-f-]+)/review", client.get(r.headers["location"]).text)
+    assert len(set(queued)) == 1
+    record_id = queued[0]
     review_csrf = get_csrf(client, f"/records/{record_id}/review")
     data = {"title": name, "record_type": "lab", "doc_date": "2026-09-15",
             "provider": "Boulder Community Health", "medications": "", "diagnoses": "",

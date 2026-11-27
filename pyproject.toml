@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     "argon2-cffi>=25.1.0",
     "cryptography>=44",
+    "faiss-cpu>=1.16.0",
     "fastapi>=0.162.0",
     "httpx>=0.28.1",
     "itsdangerous>=2.2.0",

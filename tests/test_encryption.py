@@ -22,10 +22,15 @@ def _fresh_rate_limits():
 
 def _upload(client: TestClient, name: str = "lab.pdf", data: bytes | None = None) -> str:
     csrf = get_csrf(client, "/dashboard")
+    queue_before = set(re.findall(r"/records/([0-9a-f-]+)/review", client.get("/dashboard").text))
     r = client.post("/upload", files={"file": (name, data or tiny_pdf(), "application/pdf")},
                     data={"csrf_token": csrf}, follow_redirects=False)
-    assert r.status_code == 303
-    return re.search(r"/records/([0-9a-f-]+)/review", r.headers["location"]).group(1)
+    # Uploads now land in the dashboard review queue; the new id is the one that appeared there.
+    assert r.status_code == 303 and r.headers["location"] == "/dashboard?uploaded=1#review-queue"
+    queue_after = set(re.findall(r"/records/([0-9a-f-]+)/review", client.get(r.headers["location"]).text))
+    new = queue_after - queue_before
+    assert len(new) == 1
+    return new.pop()
 
 
 def _record(record_id: str) -> Record:

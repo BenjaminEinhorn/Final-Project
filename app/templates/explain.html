@@ -1,28 +1,70 @@
 {% extends "base.html" %}
-{% block title %}Explain a record · Visit Ready{% endblock %}
+{% block title %}Understand your records · Visit Ready{% endblock %}
 {% block content %}
 <div class="max-w-3xl">
-  <h1 class="text-2xl font-bold text-slate-900 mb-1">Explain this in plain language</h1>
-  <p class="text-slate-500 text-sm mb-6">
-    Pick a confirmed record and get an easy-to-understand summary plus questions to ask your doctor.
-  </p>
+  <header class="mb-6">
+    <h1 class="text-2xl font-bold text-slate-900">Understand your records</h1>
+    {% if patient_choices %}<p class="mt-1 text-sm text-slate-600">Answering questions about <strong>{{ active_member_name }}</strong></p>{% endif %}
+  </header>
 
-  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
-    <div>
-      <label class="block text-sm font-medium text-slate-700 mb-1.5">Record</label>
-      <select id="explain-record" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+  <section id="ask-your-records" aria-labelledby="ask-heading" class="mb-6 rounded-2xl border border-teal-200 bg-teal-50/60 p-6">
+    <h2 id="ask-heading" class="font-semibold text-slate-900">Ask across your records</h2>
+    <p id="ask-scope" class="text-sm text-slate-600 mt-1 mb-4">Use this for trends over time or comparisons across visits. The answer draws on every confirmed record for the selected family member.</p>
+    <form data-endpoint="/api/chat" data-patient="{{ active_patient }}" class="flex gap-2">
+      <input type="text" value="{{ across_question or '' }}" required autocomplete="off" aria-label="Question across your records"
+             aria-describedby="ask-scope" placeholder="How have my lab results changed over time?"
+             class="min-w-0 flex-1 rounded-lg border border-slate-300 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+      <button type="submit" class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-5">Ask</button>
+    </form>
+    <div data-answer-log aria-live="polite" class="space-y-4 mt-4"></div>
+    <a href="/about-you" class="text-sm font-medium text-teal-700 hover:underline">Add or update details about your daily life</a>
+  </section>
+
+  <section aria-labelledby="search-heading" class="mb-6 rounded-2xl border border-slate-200 bg-white shadow-sm p-6">
+    <h2 id="search-heading" class="font-semibold text-slate-900">Find a specific detail</h2>
+    <p id="search-scope" class="text-sm text-slate-600 mt-1 mb-4">Have a test, medication, or finding in mind? Search the selected family member’s records and see the passages behind the answer.</p>
+    <form method="post" action="/api/explain/form" data-endpoint="/api/explain" data-patient="{{ active_patient }}" class="flex gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="patient_id" value="{{ active_patient }}">
+      <input type="text" name="message" value="{{ detail_question or '' }}" required autocomplete="off" aria-label="Detail to find in your records"
+             aria-describedby="search-scope"
+             placeholder="Which report mentioned intermittent wheezing?"
+             class="min-w-0 flex-1 rounded-lg border border-slate-300 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+      <button type="submit" data-pending-label="Finding…" class="rounded-lg border border-teal-600 text-teal-700 hover:bg-teal-50 font-semibold text-sm px-5">Find</button>
+    </form>
+    <div data-answer-log aria-live="polite" class="space-y-4 mt-4">
+      {% if detail_error %}<p class="text-sm text-rose-700" role="alert">{{ detail_error }}</p>{% endif %}
+      {% if detail_result %}
+      <p class="text-sm text-slate-700 whitespace-pre-wrap">{{ detail_result.answer }}</p>
+      {% for citation in detail_result.citations %}
+      <details class="rounded-lg border border-slate-200 px-3 py-2 text-xs">
+        <summary class="cursor-pointer font-medium text-teal-700">[{{ loop.index }}] {{ citation.title }} · {{ citation.source }}</summary>
+        <p class="whitespace-pre-wrap my-2">{{ citation.excerpt }}</p>
+        <a class="text-teal-700 hover:underline" href="/records/{{ citation.id }}/review">Open record</a>
+      </details>
+      {% endfor %}
+      {% endif %}
+    </div>
+  </section>
+
+  <section aria-labelledby="summary-heading" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+    <h2 id="summary-heading" class="font-semibold text-slate-900">Summarize one record</h2>
+    <p id="summary-scope" class="text-sm text-slate-600 mt-1 mb-4">Choose a file to explore. Get a plain-language overview and questions to ask your care team.</p>
+    <div class="mb-4">
+      <label for="explain-record" class="block text-sm font-medium text-slate-700 mb-1.5">Record to summarize</label>
+      <select id="explain-record" aria-describedby="summary-scope" class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
         <option value="">Choose a record…</option>
         {% for r in records %}
         <option value="{{ r.id }}">{{ r.original_name }} — {{ r.record_type|capitalize }}{% if r.doc_date %} · {{ r.doc_date }}{% endif %}</option>
         {% endfor %}
       </select>
     </div>
-    <button id="explain-btn" class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-5 py-2.5 shadow-sm transition" disabled>Explain</button>
-  </div>
+    <button id="explain-btn" class="rounded-lg border border-teal-600 text-teal-700 hover:bg-teal-50 font-semibold text-sm px-5 py-2.5 transition" disabled>Summarize record</button>
 
-  <div id="explain-result" class="hidden mt-6">
-    <div class="text-slate-400 text-sm animate-pulse pb-1" id="explain-loading">Reading the document…</div>
-    <div class="bg-white rounded-xl border border-teal-100 shadow-sm p-6 text-sm text-slate-700 leading-relaxed whitespace-pre-wrap" id="explain-body"></div>
-  </div>
+    <div id="explain-result" aria-live="polite" class="hidden mt-6">
+      <div class="text-slate-500 text-sm animate-pulse pb-1" id="explain-loading">Reading the document…</div>
+      <div class="bg-white rounded-xl border border-teal-100 shadow-sm p-6 text-sm text-slate-700 leading-relaxed whitespace-pre-wrap" id="explain-body"></div>
+    </div>
+  </section>
 </div>
 {% endblock %}

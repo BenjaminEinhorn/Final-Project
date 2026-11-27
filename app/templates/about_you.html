@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}About you · Visit Ready{% endblock %}
+{% block content %}
+<div class="max-w-3xl">
+  <h1 class="text-2xl font-bold text-slate-900">{{ 'About ' ~ active_member_name if active_member_name != 'Me' else 'About you' }}</h1>
+  <p class="mt-1 mb-6 text-sm text-slate-600">{% if active_patient %}Answer about {{ active_member_name }}. You can share what you’ve noticed or what they’ve told you.{% else %}Share what your daily life is like to add context to your records.{% endif %}</p>
+  {% if saved %}
+  <p role="status" class="mb-4 rounded-lg bg-teal-50 px-4 py-3 text-sm text-teal-800">Your answers were saved.</p>
+  {% endif %}
+  <form method="post" action="/about-you" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="patient_id" value="{{ active_patient }}">
+    <p class="mb-5 text-sm text-slate-500">Skip any question or clear an answer any time. Your answers are shared with the model when you use the record tools and stay separate from your confirmed records. Use synthetic information only in this demo.</p>
+    <p class="mb-5 text-sm text-slate-600">Each answer shows the date you reported or changed it (UTC). That date describes when you answered. If you’re talking about an earlier routine or a recent change, include when it happened in your answer. These details are self-reported and haven’t been reviewed by a clinician.</p>
+    <div class="space-y-5">
+      {% for key, question in questions %}
+      <div>
+        <label for="context-{{ key }}" class="block text-sm font-medium text-slate-800">{{ question }}</label>
+        <textarea id="context-{{ key }}" name="{{ key }}" maxlength="{{ max_length }}" rows="2" class="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">{{ answers.get(key, '') }}</textarea>
+        {% if dates.get(key) %}
+        <p class="mt-1 text-xs text-slate-500">Last reported <time datetime="{{ dates[key] }}">{{ dates[key] }}</time></p>
+        {% elif answers.get(key) %}
+        <p class="mt-1 text-xs text-slate-500">Reporting date unavailable</p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <button class="mt-5 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800">Save answers</button>
+  </form>
+  <section class="mt-6 rounded-xl border border-teal-200 bg-teal-50 px-5 py-4">
+    <h2 class="font-semibold text-slate-900">See what your records might prompt you to add</h2>
+    <p class="mt-1 mb-3 text-sm text-slate-600">Get one follow-up question based on {{ 'their' if active_patient else 'your' }} confirmed records. Come back here to add anything you want to share.</p>
+    <a href="/explain?follow_up=1#ask-your-records" class="font-medium text-sm text-teal-700 underline">Ask for a follow-up question</a>
+  </section>
+</div>
+{% endblock %}

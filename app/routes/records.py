@@ -1,35 +1,20 @@
 """Record routes: upload, AI extraction, review/confirm, file serving, delete."""
 from __future__ import annotations
 
-import json
 from urllib.parse import quote
 
-import numpy as np
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from starlette import status
 
-from .. import config, llm, security, storage
-from ..db import Chunk, Record, get_db
+from .. import config, llm, patients, retrieval, security, storage
+from ..db import Chunk, Patient, Record, get_db
 
 router = APIRouter()
-
-
-def _chunk_text(text: str, size: int = 900, overlap: int = 80) -> list[str]:
-    text = re.sub(r"\s+", " ", text).strip()
-    if not text:
-        return []
-    parts = []
-    start = 0
-    while start < len(text):
-        end = min(start + size, len(text))
-        parts.append(text[start:end])
-        if end == len(text):
-            break
-        start = end - overlap
-    return parts
 
 
 def _text_for_rag(extracted: dict | None, raw_text: str | None) -> str:
@@ -52,12 +37,19 @@ def _text_for_rag(extracted: dict | None, raw_text: str | None) -> str:
             bits.append("Diagnoses: " + "; ".join(extracted["diagnoses"]))
         if extracted.get("notes"):
             bits.append(f"Notes: {extracted['notes']}")
+        if rows := extracted.get("lab_rows"):
+            bits.append(f"Patient ID: {rows[0]['PATIENT']}")
+            bits.extend(
+                f"{row['DATE']} | {row['DESCRIPTION']} | {row['VALUE']} {row['UNITS']} | "
+                f"Test code: {row['CODE']} | Encounter ID: {row['ENCOUNTER']}"
+                for row in rows
+            )
     if raw_text:
         bits.append(raw_text)
     return "\n".join(bits)
 
 
-def _render_page_png(raw: bytes, content_type: str) -> bytes | None:
+def _render_page_png(raw: bytes, content_type: str, max_dimension: int | None = None) -> bytes | None:
     """First page of a PDF -> PNG bytes for the vision model; images pass through.
 
     Works on decrypted bytes in memory, so plaintext never touches the disk.
@@ -70,6 +62,9 @@ def _render_page_png(raw: bytes, content_type: str) -> bytes | None:
         return raw
     with fitz.open(stream=raw, filetype="pdf") as doc:
         page = doc[0]
+        if max_dimension is not None:
+            scale = min(150 / 72, max_dimension / max(page.rect.width, page.rect.height))
+            return page.get_pixmap(matrix=fitz.Matrix(scale, scale)).tobytes("png")
         pix = page.get_pixmap(dpi=150)
         return pix.tobytes("png")
 
@@ -79,15 +74,35 @@ def _render_page_png(raw: bytes, content_type: str) -> bytes | None:
 async def upload_record(
     request: Request,
     file: UploadFile,
+    selected_member: str | None = Form(None),
     db: Session = Depends(get_db),
 ):
     uid = security.require_user(request)
-    stored, ext, ctype, size = storage.store_upload(uid, file)
-    rec = Record(user_id=uid, original_name=file.filename or "untitled", stored_name=stored,
+    patient_id = patients.selected(request, patients.collections(db, uid))
+    if selected_member is not None and selected_member != f"member:{patient_id or ''}":
+        raise HTTPException(409, "The selected family member changed. Reload the Dashboard before uploading.")
+    stored, ext, ctype, size, rows = storage.store_upload(uid, file)
+    if rows and (patient_id or db.get(Patient, (uid, "")) is not None):
+        try:
+            _check_csv_member(db, uid, patient_id or "", rows[0]["PATIENT"])
+        except (HTTPException, IntegrityError) as exc:
+            db.rollback()
+            storage.delete_file(uid, stored)
+            if isinstance(exc, HTTPException):
+                raise
+            raise HTTPException(400, "This CSV ID is already linked to another family member.") from exc
+    rec = Record(user_id=uid, patient_id=patient_id, original_name=file.filename or "untitled", stored_name=stored,
                  content_type=ctype, size_bytes=size)
+    if rows is not None:
+        rec.record_type = "lab"
+        rec.extracted_json = {"record_type": "lab", "lab_rows": rows}
+        rec.extracted_text = _text_for_rag(rec.extracted_json, None)
     db.add(rec)
     db.commit()
     security.audit(db, uid, "upload", rec.id)
+    queue = RedirectResponse("/dashboard?uploaded=1#review-queue", status_code=status.HTTP_303_SEE_OTHER)
+    if rows is not None:
+        return queue
 
     # Rendering + vision extraction (pages visible to the model only)
     raw = storage.read_file(uid, stored)
@@ -104,7 +119,28 @@ async def upload_record(
         except Exception:
             # Keep the upload; extraction can be retried from the review page.
             pass
-    return RedirectResponse(f"/records/{rec.id}/review", status_code=status.HTTP_303_SEE_OTHER)
+    return queue
+
+
+def _check_csv_member(db: Session, uid: str, member_id: str, source_id: str) -> None:
+    if member_id and not member_id.startswith("family-"):
+        if source_id != member_id:
+            raise HTTPException(400, "The CSV belongs to a different family member.")
+        return
+    if len(source_id) > 120:
+        raise HTTPException(400, "The CSV patient ID exceeds 120 characters.")
+    other = db.query(Patient.id).filter(
+        Patient.user_id == uid, Patient.id != member_id,
+        or_(Patient.id == source_id, Patient.source_patient_id == source_id),
+    ).first()
+    if other:
+        raise HTTPException(400, "This CSV ID is already linked to another family member.")
+    updated = db.query(Patient).filter(
+        Patient.user_id == uid, Patient.id == member_id,
+        or_(Patient.source_patient_id.is_(None), Patient.source_patient_id == source_id),
+    ).update({"source_patient_id": source_id})
+    if not updated:
+        raise HTTPException(400, "The CSV belongs to a different family member.")
 
 
 @router.post("/records/{record_id}/confirm")
@@ -125,7 +161,15 @@ async def confirm_record(
     rec = _owned_record(db, uid, record_id)
     if not security.verify_csrf(request, csrf_token):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "CSRF check failed")
+    if rec.status == "rejected":
+        raise HTTPException(409, "Restore this upload to the queue before confirming it.")
+    updated = db.query(Record).filter_by(id=record_id, status=rec.status).update({"status": "confirmed"})
+    if not updated:
+        raise HTTPException(409, "The review status changed. Reopen the record and try again.")
     extracted = rec.extracted_json or {}
+    if rec.content_type == "text/csv":
+        record_type = "lab"
+        doc_date = ""
     extracted.update({
         "title": title.strip() or extracted.get("title"),
         "doc_date": doc_date or extracted.get("doc_date"),
@@ -140,17 +184,42 @@ async def confirm_record(
     rec.record_type = record_type
     rec.doc_date = extracted.get("doc_date") or None
     rec.provider = extracted.get("provider") or None
-    rec.status = "confirmed"
     db.commit()
     security.audit(db, uid, "confirm", rec.id)
-    await _reindex_chunks(rec, db)
+    await retrieval.index_record(rec, db)
     return RedirectResponse("/dashboard", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/records/{record_id}/review-status")
+async def update_review_status(request: Request, record_id: str, decision: str = Form(...),
+                               csrf_token: str = Form(""), db: Session = Depends(get_db)):
+    uid = security.require_user(request)
+    if not security.verify_csrf(request, csrf_token):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "CSRF check failed")
+    rec = _owned_record(db, uid, record_id)
+    transitions = {
+        "flag": ({"pending_review"}, "flagged"),
+        "reject": ({"pending_review", "flagged"}, "rejected"),
+        "restore": ({"flagged", "rejected"}, "pending_review"),
+    }
+    if decision not in transitions:
+        raise HTTPException(400, "Unknown review action")
+    allowed, target = transitions[decision]
+    updated = db.query(Record).filter(Record.id == rec.id, Record.status.in_(allowed)).update({"status": target})
+    if not updated:
+        raise HTTPException(409, "The review status changed. Reopen the record and try again.")
+    db.commit()
+    security.audit(db, uid, decision, record_id)
+    return RedirectResponse("/dashboard#rejected-uploads" if target == "rejected" else "/dashboard#review-queue",
+                            status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/records/{record_id}/re-extract")
 async def re_extract(request: Request, record_id: str, db: Session = Depends(get_db)):
     uid = security.require_user(request)
     rec = _owned_record(db, uid, record_id)
+    if rec.content_type == "text/csv":
+        return RedirectResponse(f"/records/{record_id}/review", status_code=status.HTTP_303_SEE_OTHER)
     raw = storage.read_file(uid, rec.stored_name)
     png = await run_in_threadpool(_render_page_png, raw, rec.content_type)
     if png:
@@ -163,6 +232,8 @@ async def re_extract(request: Request, record_id: str, db: Session = Depends(get
             rec.provider = extracted.get("provider") or None
             db.commit()
             security.audit(db, uid, "re-extract", rec.id)
+            if rec.status == "confirmed":
+                await retrieval.index_record(rec, db)
         except Exception as e:  # noqa: BLE001
             raise HTTPException(502, f"Extraction failed: {e}")
     return RedirectResponse(f"/records/{record_id}/review", status_code=status.HTTP_303_SEE_OTHER)
@@ -183,32 +254,55 @@ async def get_file(request: Request, record_id: str, db: Session = Depends(get_d
                              "Content-Disposition": disposition})
 
 
+@router.get("/records/{record_id}/preview/image")
+async def preview_image(request: Request, record_id: str, db: Session = Depends(get_db)):
+    uid = security.require_user(request)
+    rec = patients.records_for(request, db, uid).filter(Record.id == record_id).first()
+    if not rec:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found")
+    path = storage.resolve_file(uid, rec.stored_name)
+    headers = {"Cache-Control": "no-store"}
+    if rec.content_type in {"image/jpeg", "image/png"}:
+        return FileResponse(path, media_type=rec.content_type, headers=headers)
+    if rec.content_type == "application/pdf":
+        try:
+            image = await run_in_threadpool(_render_page_png, storage.read_file(uid, rec.stored_name),
+                                            rec.content_type, 1600)
+        except (IndexError, OSError, RuntimeError, ValueError):
+            image = None
+        if image:
+            return Response(image, media_type="image/png", headers=headers)
+    raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Image preview is unavailable")
+
+
 @router.post("/records/{record_id}/delete")
 async def delete_record(request: Request, record_id: str, db: Session = Depends(get_db)):
     uid = security.require_user(request)
     rec = _owned_record(db, uid, record_id)
-    db.query(Chunk).filter(Chunk.record_id == record_id).delete()
-    storage.delete_file(uid, rec.stored_name)
-    db.delete(rec)
-    db.commit()
+    _remove_record(db, rec)
     security.audit(db, uid, "delete", record_id)
     return RedirectResponse("/dashboard", status_code=status.HTTP_303_SEE_OTHER)
 
 
-async def _reindex_chunks(rec: Record, db: Session) -> None:
+@router.post("/records/{record_id}/purge")
+async def purge_rejected_upload(request: Request, record_id: str, csrf_token: str = Form(""),
+                                db: Session = Depends(get_db)):
+    uid = security.require_user(request)
+    if not security.verify_csrf(request, csrf_token):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "CSRF check failed")
+    rec = _owned_record(db, uid, record_id)
+    claimed = db.query(Record).filter_by(id=record_id, user_id=uid, status="rejected").update({"status": "purging"})
+    if not claimed:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only rejected uploads can be purged.")
+    _remove_record(db, rec)
+    security.audit(db, uid, "purge", record_id)
+    return RedirectResponse("/dashboard", status_code=status.HTTP_303_SEE_OTHER)
+
+
+def _remove_record(db: Session, rec: Record) -> None:
     db.query(Chunk).filter(Chunk.record_id == rec.id).delete()
-    text = rec.extracted_text or ""
-    parts = _chunk_text(text)
-    if not parts:
-        db.commit()
-        return
-    vectors = await llm.embed(parts, input_type="document")
-    if vectors is None:
-        db.commit()
-        return
-    for i, (part, vec) in enumerate(zip(parts, vectors)):
-        db.add(Chunk(record_id=rec.id, chunk_index=i, content=part,
-                     embedding=vec.astype(np.float32).tobytes(), dim=int(vec.shape[0])))
+    storage.delete_file(rec.user_id, rec.stored_name)
+    db.delete(rec)
     db.commit()
 
 
@@ -217,6 +311,3 @@ def _owned_record(db: Session, uid: str, record_id: str) -> Record:
     if not rec:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found")
     return rec
-
-
-import re  # noqa: E402

@@ -5,7 +5,7 @@ Security properties (see SECURITY.md):
   traversal is impossible because ids are server-generated tokens, never user input.
 - Stored filenames are server-generated "<uuid>.<ext>". The original name is kept only in
   the database (rendered with Jinja autoescaping) and never used on disk.
-- Upload validation: 10 MB cap, extension allowlist, magic-byte sniffing (PDF/JPEG/PNG),
+- Upload validation: size cap, extension allowlist, file signatures, and a lab CSV schema,
   and the file bytes are re-read with a cap so declared-vs-actual mismatches can't exhaust
   disk (read up to cap+1 and reject larger).
 - Files are served only through the authenticated owner route, with nosniff headers.
@@ -15,8 +15,11 @@ Security properties (see SECURITY.md):
 """
 from __future__ import annotations
 
+import csv
+import io
 import re
 import uuid
+from datetime import date, datetime
 from pathlib import Path
 
 from cryptography.fernet import InvalidToken
@@ -24,7 +27,8 @@ from fastapi import HTTPException, UploadFile, status
 
 from . import config, encryption
 
-ALLOWED_EXT = {"pdf": "application/pdf", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
+ALLOWED_EXT = {"pdf": "application/pdf", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
+               "csv": "text/csv"}
 MAGIC: dict[str, tuple[str, bytes]] = {
     "pdf": ("application/pdf", b"%PDF"),
     "jpg": ("image/jpeg", b"\xff\xd8\xff"),
@@ -67,8 +71,39 @@ def user_dir(uid: str) -> Path:
     return path
 
 
-def store_upload(uid: str, upload: UploadFile) -> tuple[str, str, str, int]:
-    """Persist an uploaded file. Returns (stored_name, ext, content_type, size_bytes)."""
+def parse_lab_csv(raw: bytes) -> list[dict[str, str]]:
+    required = ("DATE", "PATIENT", "DESCRIPTION", "VALUE", "UNITS")
+    fields = (*required, "CODE", "ENCOUNTER")
+    try:
+        content = raw.decode("utf-8-sig")
+        if "\x00" in content:
+            raise ValueError
+        reader = csv.DictReader(io.StringIO(content, newline=""), strict=True)
+        reader.fieldnames = [field.strip().upper() for field in reader.fieldnames or []]
+        if not set(required).issubset(reader.fieldnames) or len(set(reader.fieldnames)) != len(reader.fieldnames):
+            raise ValueError
+        rows = []
+        for source in reader:
+            if None in source or any(value is None for value in source.values()):
+                raise ValueError
+            row = {field: source.get(field, "").strip() for field in fields}
+            if not all(row[field] for field in ("DATE", "PATIENT", "DESCRIPTION", "VALUE")):
+                raise ValueError
+            if len(row["DATE"]) == 10:
+                date.fromisoformat(row["DATE"])
+            else:
+                datetime.fromisoformat(row["DATE"].replace("Z", "+00:00"))
+            rows.append(row)
+        if len({row["PATIENT"] for row in rows}) != 1:
+            raise ValueError
+        return sorted(rows, key=lambda row: row["DATE"])
+    except (ValueError, csv.Error) as exc:
+        raise HTTPException(400, "Use a UTF-8 lab CSV for one patient with DATE, PATIENT, "
+                            "DESCRIPTION, VALUE, and UNITS columns and valid ISO dates.") from exc
+
+
+def store_upload(uid: str, upload: UploadFile) -> tuple[str, str, str, int, list[dict[str, str]] | None]:
+    """Validate and store an upload, including parsed rows for a lab CSV."""
     original = upload.filename or ""
     ext = _ext_of(original)
     cap = config.MAX_UPLOAD_MB * 1024 * 1024
@@ -77,6 +112,7 @@ def store_upload(uid: str, upload: UploadFile) -> tuple[str, str, str, int]:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                             detail=f"File exceeds {config.MAX_UPLOAD_MB} MB limit.")
     sniff(raw, ext)
+    rows = parse_lab_csv(raw) if ext == "csv" else None
     stored = f"{uuid.uuid4().hex}.{ext}"
     dst = user_dir(uid) / stored
     # Verify the final path stays inside the user dir (defense in depth).
@@ -84,7 +120,7 @@ def store_upload(uid: str, upload: UploadFile) -> tuple[str, str, str, int]:
     if user_dir(uid) != dst.parent:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid path")
     dst.write_bytes(encryption.encrypt(dst.parent, raw))
-    return stored, ext, ALLOWED_EXT[ext], len(raw)
+    return stored, ext, ALLOWED_EXT[ext], len(raw), rows
 
 
 def write_file(uid: str, stored_name: str, raw: bytes) -> None:
@@ -114,6 +150,31 @@ def resolve_file(uid: str, record_stored_name: str) -> Path:
             or p.name == encryption.KEY_FILE):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     return p
+
+
+def pdf_pages(uid: str, stored_name: str, *, include_empty: bool = False):
+    import pymupdf
+
+    try:
+        with pymupdf.open(resolve_file(uid, stored_name)) as document:
+            for number, page in enumerate(document, 1):
+                text = page.get_text(sort=True).strip()
+                if text or include_empty:
+                    yield number, text
+    except (HTTPException, OSError, RuntimeError, ValueError):
+        return
+
+
+def pdf_excerpt(uid: str, stored_name: str, limit: int = 4000) -> str:
+    parts = []
+    remaining = limit
+    for _, text in pdf_pages(uid, stored_name):
+        part = text[:remaining]
+        parts.append(part)
+        remaining -= len(part) + 1
+        if remaining <= 0:
+            break
+    return "\n".join(parts)
 
 
 def delete_file(uid: str, record_stored_name: str) -> None:

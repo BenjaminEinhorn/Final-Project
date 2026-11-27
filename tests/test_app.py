@@ -194,6 +194,20 @@ def test_chat_empty_and_grounded(client: TestClient):
     assert body["offline"] is True  # mock mode in tests
 
 
+def test_chat_and_explain_require_csrf_token(client: TestClient):
+    from app import security
+
+    security.limiter.reset()  # signups are rate limited and the suite shares one client IP
+    signup(client, "chat-csrf@b.com")
+    csrf = get_csrf(client, "/dashboard")
+    for endpoint in ("/api/chat", "/api/explain"):
+        payload = {"message": "What labs do I have?"}
+        assert client.post(endpoint, json=payload).status_code == 403, endpoint
+        assert client.post(endpoint, json=payload, headers={"X-CSRF-Token": "forged"}).status_code == 403, endpoint
+        r = client.post(endpoint, json=payload, headers={"X-CSRF-Token": csrf})
+        assert r.status_code == 200, endpoint
+
+
 def test_chat_reviews_all_confirmed_records_in_document_date_order(client, monkeypatch):
     from app import llm, security
     from app.db import Record, SessionLocal, User

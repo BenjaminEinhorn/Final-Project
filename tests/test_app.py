@@ -7,6 +7,14 @@ from fastapi.testclient import TestClient
 from conftest import get_csrf, signup, tiny_pdf
 
 
+def _queued_records(client: TestClient, upload_response) -> list[str]:
+    assert upload_response.status_code == 303
+    assert upload_response.headers["location"] == "/dashboard?uploaded=1#review-queue"
+    dashboard = client.get(upload_response.headers["location"])
+    assert "Upload added to the queue" in dashboard.text
+    return re.findall(r'/records/([0-9a-f-]+)/review', dashboard.text)
+
+
 def _confirm(client: TestClient, record_id: str) -> None:
     csrf = get_csrf(client, f"/records/{record_id}/review")
     r = client.post(f"/records/{record_id}/confirm", data={
@@ -91,9 +99,11 @@ def test_upload_confirm_and_serve(client: TestClient):
     r = client.post("/upload", files={"file": ("lab.pdf", tiny_pdf(), "application/pdf")},
                     data={"csrf_token": csrf}, follow_redirects=False)
     assert r.status_code == 303
-    m = re.search(r"/records/([0-9a-f-]+)/review", r.headers["location"])
-    assert m
-    record_id = m.group(1)
+    record_id, = _queued_records(client, r)
+    second = client.post("/upload", files={"file": ("later.pdf", tiny_pdf(), "application/pdf")},
+                         data={"csrf_token": csrf}, follow_redirects=False)
+    first_id, second_id = _queued_records(client, second)
+    assert first_id == record_id and second_id != first_id
 
     # review page renders with extraction (mock offline mode)
     r = client.get(f"/records/{record_id}/review")
@@ -103,6 +113,35 @@ def test_upload_confirm_and_serve(client: TestClient):
     _confirm(client, record_id)
     r = client.get(f"/records/{record_id}/file")
     assert r.status_code == 200 and r.headers.get("x-content-type-options") == "nosniff"
+    dashboard = client.get("/dashboard").text
+    assert f'/records/{record_id}/preview' in dashboard
+    assert f'/records/{record_id}/review' not in dashboard
+    assert f'/records/{second_id}/review' in dashboard
+    review = client.get(f"/records/{second_id}/review")
+    assert "Flag for follow-up" in review.text and "Reject upload" in review.text
+    decision_path = f"/records/{second_id}/review-status"
+    assert client.post(decision_path, data={"decision": "flag"}).status_code == 403
+    flagged = client.post(decision_path, data={"decision": "flag", "csrf_token": csrf})
+    assert "Flagged for follow-up" in flagged.text and 'id="review-queue"' in flagged.text
+    rejected = client.post(decision_path, data={"decision": "reject", "csrf_token": csrf})
+    assert 'id="review-queue"' not in rejected.text
+    assert "Rejected uploads (1)" in rejected.text
+    assert client.post(f"/records/{second_id}/confirm", data={"csrf_token": csrf}).status_code == 409
+    restored = client.post(decision_path, data={"decision": "restore", "csrf_token": csrf})
+    assert 'id="review-queue"' in restored.text and "Rejected uploads" not in restored.text
+    purge_path = f"/records/{second_id}/purge"
+    assert client.post(purge_path, data={"csrf_token": csrf}).status_code == 409
+    rejected = client.post(decision_path, data={"decision": "reject", "csrf_token": csrf})
+    assert f'action="{purge_path}"' in rejected.text and "Purge permanently" in rejected.text
+    assert client.post(purge_path).status_code == 403
+    assert client.get(f"/records/{second_id}/file").status_code == 200
+    purged = client.post(purge_path, data={"csrf_token": csrf})
+    assert purged.url.path == "/dashboard" and "later.pdf" not in purged.text
+    assert client.get(f"/records/{second_id}/file").status_code == 404
+    preview = client.get(f"/records/{record_id}/preview")
+    assert preview.status_code == 200 and "Page 1" in preview.text
+    thumbnail = client.get(f"/records/{record_id}/preview/image")
+    assert thumbnail.headers["content-type"] == "image/png" and thumbnail.content.startswith(b"\x89PNG")
 
     # timeline shows it
     r = client.get("/timeline")
@@ -121,8 +160,7 @@ def test_upload_second_user_cannot_see_files(client: TestClient):
     csrf = get_csrf(client, "/dashboard")
     r = client.post("/upload", files={"file": ("private.pdf", tiny_pdf(), "application/pdf")},
                     data={"csrf_token": csrf}, follow_redirects=False)
-    m = re.search(r"/records/([0-9a-f-]+)/review", r.headers["location"])
-    record_id = m.group(1)
+    record_id, = _queued_records(client, r)
 
     signup(client, "intruder@b.com")
     for path in (f"/records/{record_id}/file", f"/records/{record_id}/review"):
@@ -144,8 +182,8 @@ def test_chat_empty_and_grounded(client: TestClient):
     # upload + confirm a record, then chat references it (offline/mock mode)
     r = client.post("/upload", files={"file": ("labs.pdf", tiny_pdf(), "application/pdf")},
                     data={"csrf_token": csrf}, follow_redirects=False)
-    m = re.search(r"/records/([0-9a-f-]+)/review", r.headers["location"])
-    _confirm(client, m.group(1))
+    record_id, = _queued_records(client, r)
+    _confirm(client, record_id)
     time.sleep(0.3)  # embedding index happens during confirm
 
     r = client.post("/api/chat", json={"message": "What does my lab show?"},
@@ -154,6 +192,42 @@ def test_chat_empty_and_grounded(client: TestClient):
     body = r.json()
     assert body["citations"], "chat must cite the user's own record"
     assert body["offline"] is True  # mock mode in tests
+
+
+def test_chat_reviews_all_confirmed_records_in_document_date_order(client, monkeypatch):
+    from app import llm, security
+    from app.db import Record, SessionLocal, User
+
+    security.limiter.reset()
+    csrf = signup(client, "history@b.com")
+    with SessionLocal() as db:
+        uid = db.query(User).filter_by(email="history@b.com").one().id
+        for month in (6, 3, 1, 5, 2, 4):
+            db.add(Record(user_id=uid, original_name=f"Lab {month}.png",
+                          stored_name=f"lab-{month}.png", content_type="image/png", size_bytes=10,
+                          status="confirmed", doc_date=f"2026-{month:02d}-01",
+                          extracted_text=f"A1c: {5 + month / 10:.1f}%"))
+        db.add(Record(user_id=uid, original_name="Unconfirmed.png",
+                      stored_name="pending.png", content_type="image/png", size_bytes=10,
+                      extracted_text="A1c: 99%"))
+        db.commit()
+
+    async def check_context(messages):
+        prompt = messages[-1]["content"]
+        assert "99%" not in prompt
+        assert "Only calculate elapsed time when both dates are known" in prompt
+        for month in range(1, 7):
+            assert f"[{month}] Lab {month}.png" in prompt
+            assert f"Recorded document date: 2026-{month:02d}-01\nA1c: {5 + month / 10:.1f}%" in prompt
+        return "A1c went from 5.1% [1] to 5.6% [6]."
+
+    monkeypatch.setattr(llm, "chat", check_context)
+    response = client.post("/api/chat", json={"message": "How has my A1c changed?"},
+                           headers={"X-CSRF-Token": csrf})
+    assert response.status_code == 200
+    assert [c["title"] for c in response.json()["citations"]] == [
+        f"Lab {month}.png" for month in range(1, 7)
+    ]
 
 
 def test_chat_rate_limit_header(client: TestClient):
@@ -167,7 +241,10 @@ def test_chat_rate_limit_header(client: TestClient):
 
 def test_emergency_card_flow(client: TestClient):
     signup(client, "er@b.com")
-    csrf = get_csrf(client, "/emergency")
+    card = client.get("/emergency")
+    assert "Edit details" in card.text and "Not provided" in card.text
+    assert 'name="display_name"' not in card.text
+    csrf = get_csrf(client, "/emergency?edit=1")
 
     # save profile
     r = client.post("/emergency", data={
@@ -180,10 +257,19 @@ def test_emergency_card_flow(client: TestClient):
     # page renders QR + link
     r = client.get("/emergency")
     assert r.status_code == 200 and "Casey Patient" in r.text
+    assert 'name="display_name"' not in r.text
+    edit = client.get("/emergency?edit=1")
+    assert 'name="display_name" type="text" value="Casey Patient"' in edit.text
+    assert 'href="/emergency"' in edit.text and "Cancel" in edit.text
     m = re.search(r'href="(http[^"]+/e/[^"]+)"', r.text)
     assert m, "emergency share link missing"
     link = m.group(1)
     token = link.rsplit("/e/", 1)[1]
+    from urllib.parse import quote
+
+    assert 'download="emergency-card-qr.png"' in r.text
+    assert "mailto:?subject=Emergency%20card" in r.text
+    assert quote(link, safe="") in r.text
 
     # QR png serves
     r = client.get("/emergency/qr.png")
@@ -236,6 +322,202 @@ def test_emergency_lockscreen(client: TestClient):
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"
     r = client.get("/emergency/qr-only.png?size=wide")
     assert r.status_code == 400
+
+
+def test_lab_csv_is_reviewed_and_compared_with_pdf(client, monkeypatch):
+    from app import llm, security
+
+    security.limiter.reset()
+    csrf = signup(client, "csv-labs@b.com")
+    header = "DATE,PATIENT,DESCRIPTION,VALUE,UNITS,CODE,ENCOUNTER\n"
+    lab = "2026-09-15T10:00:00Z,patient-123,HbA1c,6.1,%,4548-4,visit-1\n"
+    extra = "".join(lab.replace("HbA1c", f"Sample lab {i}") for i in range(2, 7))
+    csv_source = header + lab + extra
+    mixed = csv_source + lab.replace("patient-123", "patient-456")
+    rejected = client.post("/upload", files={"file": ("mixed.csv", mixed, "text/csv")})
+    assert rejected.status_code == 400
+
+    csv_review = client.post("/upload", files={"file": ("labs.csv", csv_source, "text/csv")},
+                             follow_redirects=False)
+    csv_id, = _queued_records(client, csv_review)
+    assert "6 lab results for" in client.get(f"/records/{csv_id}/review").text
+    _confirm(client, csv_id)
+    assert client.get(f"/records/{csv_id}/file").text == csv_source
+    preview = client.get(f"/records/{csv_id}/preview")
+    assert preview.status_code == 200 and "First five rows" in preview.text
+    assert "Sample lab 5" in preview.text and "Sample lab 6" not in preview.text
+
+    pdf_review = client.post("/upload", files={"file": ("physical.pdf", tiny_pdf(), "application/pdf")},
+                             follow_redirects=False)
+    pdf_id, = _queued_records(client, pdf_review)
+    _confirm(client, pdf_id)
+
+    async def check_context(messages):
+        prompt = messages[-1]["content"]
+        assert "Patient ID: patient-123" in prompt
+        assert "2026-09-15T10:00:00Z | HbA1c | 6.1 % | Test code: 4548-4 | Encounter ID: visit-1" in prompt
+        assert "Original PDF text:" in prompt and "A1c 5.3%" in prompt
+        assert "Count matching copies of a result only once" in prompt
+        return "Check the differing HbA1c values with your care team."
+
+    monkeypatch.setattr(llm, "chat", check_context)
+    response = client.post("/api/chat", json={"message": "Do my sources agree?"},
+                           headers={"X-CSRF-Token": csrf})
+    assert response.status_code == 200
+    assert {citation["title"] for citation in response.json()["citations"]} == {"labs.csv", "physical.pdf"}
+
+
+def test_explain_search_switches_patient_and_reranks_only_their_records(client, monkeypatch):
+    from app import config, llm, security
+    from app.db import Chunk, Patient, PatientContext, Record, SessionLocal, User
+
+    security.limiter.reset()
+    csrf = signup(client, "patient-switch@b.com")
+    monkeypatch.setattr(config, "RERANK_ENABLED", True)
+    monkeypatch.setattr(config, "LLM_RERANK_API_KEY", "test-only")
+    with SessionLocal() as db:
+        uid = db.query(User).filter_by(email="patient-switch@b.com").one().id
+        for position, patient_id in enumerate(("patient-a", "patient-b", "patient-c")):
+            db.add(Patient(user_id=uid, id=patient_id, position=position))
+            db.add(Record(user_id=uid, patient_id=patient_id, original_name=f"{patient_id}.png",
+                          stored_name=f"{patient_id}.png", content_type="image/png", size_bytes=10,
+                          status="confirmed", doc_date="2026-09-15",
+                          extracted_text=f"{patient_id} HbA1c: {5 + position:.1f}%"))
+        db.commit()
+
+    async def rerank(question, passages):
+        assert question == "What was my HbA1c?"
+        assert len(passages) == 1 and "patient-b HbA1c: 6.0%" in passages[0]
+        return [0.9]
+
+    async def answer(messages):
+        prompt = messages[-1]["content"]
+        assert "patient-b HbA1c: 6.0%" in prompt
+        assert "5.0%" not in prompt and "7.0%" not in prompt
+        assert "patient-reported context" in prompt and "I walk with a friend" in prompt
+        assert "I swim on Mondays" not in prompt
+        assert "without clinician supervision or verification" in prompt
+        assert '"date_reported_utc": "2025-01-02"' in prompt
+        return "Your recorded HbA1c was 6.0% [1]."
+
+    monkeypatch.setattr(llm, "rerank", rerank)
+    monkeypatch.setattr(llm, "chat", answer)
+    first = client.get("/explain")
+    assert '<option value="patient-a" selected' in first.text
+    assert 'data-endpoint="/api/explain"' in first.text
+    assert client.post("/patient", data={"patient_id": "unowned", "csrf_token": csrf}).status_code == 404
+    page = client.get("/about-you")
+    assert page.text.count("<textarea") == 9
+    assert "What do they usually eat and drink in a day?" in page.text
+    assert "Have they recently been around anyone who was sick?" in page.text
+    context = client.post("/about-you", data={"patient_id": "patient-a", "movement": "I swim on Mondays",
+                                               "csrf_token": csrf})
+    assert "Your answers were saved." in context.text
+    switched = client.post("/patient", data={"patient_id": "patient-b", "page": "explain",
+                                            "csrf_token": csrf})
+    assert switched.url.path == "/explain"
+    assert 'data-patient="patient-b"' in switched.text
+    assert "patient-b.png" in switched.text and "patient-a.png" not in switched.text
+    assert "I swim on Mondays" not in client.get("/about-you").text
+    assert client.post("/about-you", data={"patient_id": "patient-a", "csrf_token": csrf}).status_code == 409
+    context = client.post("/about-you", data={"patient_id": "patient-b", "movement": "I walk with a friend",
+                                               "csrf_token": csrf})
+    assert "I walk with a friend" in context.text and "Last reported" in context.text
+    with SessionLocal() as db:
+        entry = db.get(PatientContext, (uid, "patient-b"))
+        assert entry.answer_dates["movement"]
+        assert entry.answer_vectors["movement"]["data"]
+        entry.answer_dates = {"movement": "2025-01-02"}
+        db.commit()
+    updated = client.post("/about-you", data={"patient_id": "patient-b", "movement": "I walk with a friend",
+                                               "rest": "I sleep earlier now", "csrf_token": csrf})
+    assert "Last reported <time datetime=\"2025-01-02\">2025-01-02</time>" in updated.text
+    assert "one useful follow-up" in client.get("/explain?follow_up=1").text
+
+    headers = {"X-CSRF-Token": csrf}
+    question = {"message": "What was my HbA1c?", "patient_id": "patient-a"}
+    assert client.post("/api/explain", json=question, headers=headers).status_code == 409
+    question["patient_id"] = "patient-b"
+    body = client.post("/api/explain", json=question, headers=headers).json()
+    assert body["citations"][0]["source"] == "Reviewed extraction"
+    assert body["citations"][0]["excerpt"] == "patient-b HbA1c: 6.0%"
+    form = client.post("/api/explain/form", data={**question, "csrf_token": csrf})
+    assert form.status_code == 200
+    assert "Your recorded HbA1c was 6.0% [1]." in form.text
+    assert "patient-b.png · Reviewed extraction" in form.text
+    across = client.post("/api/chat", json=question, headers=headers)
+    assert across.status_code == 200 and "6.0%" in across.json()["answer"]
+    with SessionLocal() as db:
+        chunk = db.query(Chunk).join(Record).filter(Record.user_id == uid).one()
+        assert chunk.dim > 0 and chunk.embedding
+        assert db.get(Record, chunk.record_id).patient_id == "patient-b"
+
+
+def test_faiss_vector_search_uses_cosine_similarity():
+    import numpy as np
+
+    from app.retrieval import rank_vectors
+
+    query = np.array([2, 0], dtype=np.float32)
+    vectors = np.array([[100, 100], [1, 0], [-1, 0], [0, 0]], dtype=np.float32)
+
+    assert rank_vectors(query, vectors) == [1, 0]
+    assert np.array_equal(query, [2, 0])
+    assert np.array_equal(vectors[0], [100, 100])
+
+
+def test_lab_reconciliation_keeps_conflicts_and_calculates_change():
+    from app.lab_evidence import reconcile
+
+    rows = [
+        {"DATE": day, "PATIENT": "patient-1", "ENCOUNTER": encounter, "CODE": "4548-4",
+         "DESCRIPTION": "Hemoglobin A1c/Hemoglobin.total in Blood", "VALUE": value, "UNITS": "%"}
+        for day, encounter, value in (("2024-01-01", "a", "6.3"), ("2024-04-22", "b", "6.3"),
+                                       ("2025-01-01", "c", "6.0"))
+    ]
+    pdf = "Patient ID patient-1\nDate 2024-04-22\nEncounter ID b\nHbA1c      6.1      %"
+    unrelated = pdf.replace("patient-1", "patient-2").replace("6.1", "9.9")
+    result = reconcile([(4, rows)], [(2, pdf), (3, unrelated)])
+
+    assert "2024-04-22 | HbA1c | CONFLICT | 6.1 % [2]; 6.3 % [4]" in result
+    assert "Change -0.3 percentage points; 366 days elapsed" in result
+    assert "9.9" not in result
+
+
+def test_family_member_names_and_csv_upload_scope(client):
+    from app import security
+    from app.db import Patient, SessionLocal, User
+
+    security.limiter.reset()
+    csrf = signup(client, "family-demo@b.com")
+    form = {"csrf_token": csrf}
+    assert "Add a Family Member" in client.get("/family").text
+    assert client.post("/family", data={**form, "action": "add", "name": "Sam"}).status_code == 200
+    with SessionLocal() as db:
+        uid = db.query(User).filter_by(email="family-demo@b.com").one().id
+        key = db.query(Patient).filter_by(user_id=uid, display_name="Sam").one().id
+
+    family = client.post("/family", data={**form, "action": "rename", "member_id": key, "name": "Sammy"})
+    assert "Sammy" in family.text
+    dashboard = client.post("/patient", data={**form, "patient_id": key, "page": "dashboard"})
+    assert "Viewing records for <strong>Sammy</strong>" in dashboard.text
+    caregiver = client.get("/about-you").text
+    assert "About Sammy" in caregiver and "What have you noticed about their sleep" in caregiver
+
+    header = "DATE,PATIENT,DESCRIPTION,VALUE,UNITS\n"
+    csv = header + "2026-09-01,source-sam,HbA1c,6.1,%\n"
+    upload = ("sam.csv", csv, "text/csv")
+    stale = client.post("/upload", files={"file": upload}, data={"selected_member": "member:"})
+    assert stale.status_code == 409
+    queued = client.post("/upload", files={"file": upload}, data={"selected_member": f"member:{key}"})
+    assert "sam.csv" in queued.text
+    wrong_csv = ("wrong.csv", csv.replace("source-sam", "source-other"), "text/csv")
+    assert client.post("/upload", files={"file": wrong_csv}).status_code == 400
+
+    own = client.post("/patient", data={**form, "patient_id": "", "page": "dashboard"})
+    assert "sam.csv" not in own.text
+    assert "What do you usually eat and drink in a day?" in client.get("/about-you").text
+    assert client.post("/upload", files={"file": upload}).status_code == 400
 
 
 # ------------------------------------------------------- timeline filters (Task 3) -----

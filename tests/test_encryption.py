@@ -20,10 +20,11 @@ def _fresh_rate_limits():
     yield
 
 
-def _upload(client: TestClient, name: str = "lab.pdf", data: bytes | None = None) -> str:
+def _upload(client: TestClient, name: str = "lab.pdf", data: bytes | None = None,
+            content_type: str = "application/pdf") -> str:
     csrf = get_csrf(client, "/dashboard")
     queue_before = set(re.findall(r"/records/([0-9a-f-]+)/review", client.get("/dashboard").text))
-    r = client.post("/upload", files={"file": (name, data or tiny_pdf(), "application/pdf")},
+    r = client.post("/upload", files={"file": (name, data or tiny_pdf(), content_type)},
                     data={"csrf_token": csrf}, follow_redirects=False)
     # Uploads now land in the dashboard review queue; the new id is the one that appeared there.
     assert r.status_code == 303 and r.headers["location"] == "/dashboard?uploaded=1#review-queue"
@@ -140,3 +141,74 @@ def test_legacy_plaintext_file_reads_then_migrates(client: TestClient, tmp_path)
     assert r.status_code == 200 and r.content == legacy
     again = encryption.migrate_plaintext_files(config.DATA_DIR / "users")
     assert again["encrypted"] == 0
+
+
+# ------------------------------------------- readers added on main (FAISS, previews) -----
+# Each of these used to open the stored file from disk. With encryption on, that is
+# ciphertext, so these tests check every reader sees the original bytes.
+
+
+def _confirm(client: TestClient, record_id: str) -> None:
+    csrf = get_csrf(client, f"/records/{record_id}/review")
+    r = client.post(f"/records/{record_id}/confirm", data={
+        "title": "Lab report", "record_type": "lab", "doc_date": "2026-09-15",
+        "provider": "Boulder Community Health", "medications": "", "diagnoses": "",
+        "notes": "", "csrf_token": csrf}, follow_redirects=False)
+    assert r.status_code == 303
+
+
+def test_encrypted_pdf_text_reaches_search_index(client: TestClient):
+    from app.db import Chunk
+
+    signup(client, "enc-index@b.com")
+    record_id = _upload(client, "panel.pdf")
+    rec = _record(record_id)
+    assert _disk_path(rec).read_bytes().startswith(encryption.HEADER)
+
+    # page text comes from the decrypted PDF, not an empty result
+    pages = list(storage.pdf_pages(rec.user_id, rec.stored_name))
+    assert pages and "SYNTHETIC LAB" in pages[0][1]
+    assert "A1c 5.3%" in storage.pdf_excerpt(rec.user_id, rec.stored_name)
+
+    # confirming indexes the PDF pages themselves (not the extraction fallback)
+    _confirm(client, record_id)
+    db = SessionLocal()
+    try:
+        chunks = db.query(Chunk).filter_by(record_id=record_id).all()
+    finally:
+        db.close()
+    assert chunks and all(c.source.startswith("PDF page") for c in chunks)
+    assert any("SYNTHETIC LAB" in c.content for c in chunks)
+
+
+def test_encrypted_csv_preview_shows_real_rows(client: TestClient):
+    signup(client, "enc-csv@b.com")
+    csv_source = ("DATE,PATIENT,DESCRIPTION,VALUE,UNITS\n"
+                  "2026-09-15,patient-enc,HbA1c,6.1,%\n"
+                  "2026-09-16,patient-enc,LDL,101,mg/dL\n")
+    record_id = _upload(client, "labs.csv", csv_source.encode(), "text/csv")
+    rec = _record(record_id)
+    on_disk = _disk_path(rec).read_bytes()
+    assert on_disk.startswith(encryption.HEADER) and b"HbA1c" not in on_disk
+
+    _confirm(client, record_id)
+    preview = client.get(f"/records/{record_id}/preview")
+    assert preview.status_code == 200
+    assert "CSV rows" in preview.text and "HbA1c" in preview.text and "LDL" in preview.text
+    assert "VRENC1" not in preview.text
+    assert client.get(f"/records/{record_id}/file").text == csv_source
+
+
+def test_encrypted_image_preview_returns_original_bytes(client: TestClient):
+    import fitz
+
+    with fitz.open(stream=tiny_pdf(), filetype="pdf") as doc:
+        png = doc[0].get_pixmap(dpi=40).tobytes("png")
+    signup(client, "enc-img@b.com")
+    record_id = _upload(client, "scan.png", png, "image/png")
+    rec = _record(record_id)
+    assert _disk_path(rec).read_bytes().startswith(encryption.HEADER)
+
+    r = client.get(f"/records/{record_id}/preview/image")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert r.content == png

@@ -10,3 +10,11 @@ html { scroll-behavior: smooth; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 a { transition: color .12s ease; }
+
+/* visit-prep brief: print only the brief sheet */
+@media print {
+  aside, .no-print { display: none !important; }
+  body { background: #fff; }
+  main { padding: 0 !important; max-width: none !important; }
+  #prep-sheet { border: none !important; box-shadow: none !important; padding: 0 !important; }
+}

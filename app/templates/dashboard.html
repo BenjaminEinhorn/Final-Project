@@ -6,7 +6,10 @@
     <h1 class="text-2xl font-bold text-slate-900">Your dashboard</h1>
     {% if patient_choices %}<p class="text-slate-600 text-sm mt-0.5">Viewing records for <strong>{{ active_member_name }}</strong></p>{% endif %}
   </div>
-  <a href="/explain" class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm transition">Understand your records</a>
+  <div class="flex items-center gap-2">
+    <a href="/visit-prep" class="rounded-lg border border-teal-200 bg-white hover:bg-teal-50 text-teal-700 text-sm font-semibold px-4 py-2.5 shadow-sm transition">Prepare for a visit</a>
+    <a href="/explain" class="rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm transition">Understand your records</a>
+  </div>
 </div>
 
 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">

@@ -161,7 +161,8 @@ async def confirm_record(
     updated = db.query(Record).filter_by(id=record_id, status=rec.status).update({"status": "confirmed"})
     if not updated:
         raise HTTPException(409, "The review status changed. Reopen the record and try again.")
-    extracted = rec.extracted_json or {}
+    # copy, don't mutate: SQLAlchemy's JSON column only saves when it gets a NEW object
+    extracted = dict(rec.extracted_json or {})
     if rec.content_type == "text/csv":
         record_type = "lab"
         doc_date = ""

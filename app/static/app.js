@@ -196,6 +196,75 @@
     });
   }
 
+  /* ---------------- visit-prep brief ---------------- */
+  var prepForm = document.getElementById("prep-form");
+  if (prepForm) {
+    var prepBtn = document.getElementById("prep-btn");
+    var prepErr = document.getElementById("prep-error");
+    var prepResult = document.getElementById("prep-result");
+    var prepLoading = document.getElementById("prep-loading");
+    var prepSheet = document.getElementById("prep-sheet");
+
+    prepForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var provider = document.getElementById("prep-provider").value;
+      var reason = document.getElementById("prep-reason").value.trim();
+      prepErr.classList.add("hidden");
+      if (!provider || !reason) {
+        prepErr.textContent = "Pick a provider type and add a reason for the visit.";
+        prepErr.classList.remove("hidden");
+        return;
+      }
+      prepBtn.disabled = true;
+      prepResult.classList.remove("hidden");
+      prepLoading.classList.remove("hidden");
+      prepSheet.classList.add("hidden");
+
+      fetch("/api/visit-prep", {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ provider_type: provider, reason: reason }),
+      })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          prepLoading.classList.add("hidden");
+          if (!res.ok) {
+            prepErr.textContent = res.d.detail || "Could not generate the brief.";
+            prepErr.classList.remove("hidden");
+            prepResult.classList.add("hidden");
+            return;
+          }
+          document.getElementById("prep-title").textContent = provider + " — " + reason;
+          document.getElementById("prep-date").textContent = "Prepared " + new Date().toLocaleDateString();
+          document.getElementById("prep-body").innerHTML = mdLight(res.d.brief);
+          document.getElementById("prep-disclaimer").textContent = res.d.disclaimer;
+          var list = document.getElementById("prep-sources");
+          list.innerHTML = "";
+          (res.d.sources || []).forEach(function (s) {
+            var li = el("li", s.cited ? "" : "text-slate-400");
+            li.appendChild(el("span", "font-semibold text-slate-700", "[" + s.n + "] "));
+            var a = el("a", "hover:text-teal-700 underline-offset-2 hover:underline", s.title);
+            a.href = "/records/" + s.id + "/file";
+            a.target = "_blank";
+            li.appendChild(a);
+            li.appendChild(document.createTextNode(
+              " · " + (s.type || "record") + " · " + (s.date || "date unknown") + (s.cited ? "" : " (not cited)")));
+            list.appendChild(li);
+          });
+          prepSheet.classList.remove("hidden");
+        })
+        .catch(function () {
+          prepLoading.classList.add("hidden");
+          prepErr.textContent = "Network error — is the server reachable?";
+          prepErr.classList.remove("hidden");
+        })
+        .finally(function () { prepBtn.disabled = false; });
+    });
+
+    var prepPrint = document.getElementById("prep-print");
+    if (prepPrint) prepPrint.addEventListener("click", function () { window.print(); });
+  }
+
   /* emergency card: print button */
   document.querySelectorAll("#print-card").forEach(function (btn) {
     btn.addEventListener("click", function () { window.print(); });

@@ -72,8 +72,10 @@ MAX_UPLOAD_MB: int = int(os.getenv("VR_MAX_UPLOAD_MB", "10"))
 MIN_PASSWORD_LEN: int = int(os.getenv("VR_MIN_PASSWORD_LEN", "10"))
 
 # --- LLM endpoints (OpenAI-compatible; class course servers by default) ---
-LLM_CHAT_BASE_URL: str = os.getenv("LLM_CHAT_BASE_URL", "http://dobolyi.com:9000/v1")
-LLM_CHAT_MODEL: str = os.getenv("LLM_CHAT_MODEL", "DeepSeek-V4-Flash-0731")
+# Chat runs on the course's general-purpose LLM (port 9001). Port 9000 is reserved for the
+# course's Hermes agent and must not be used by apps.
+LLM_CHAT_BASE_URL: str = os.getenv("LLM_CHAT_BASE_URL", "http://dobolyi.com:9001/v1")
+LLM_CHAT_MODEL: str = os.getenv("LLM_CHAT_MODEL", "cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit")
 LLM_CHAT_API_KEY: str = os.getenv("LLM_CHAT_API_KEY", "")
 
 LLM_VISION_BASE_URL: str = os.getenv("LLM_VISION_BASE_URL", "http://dobolyi.com:9001/v1")
@@ -87,7 +89,7 @@ LLM_EMBED_API_KEY: str = os.getenv("LLM_EMBED_API_KEY", "")
 LLM_EMBED_DIM: int = int(os.getenv("LLM_EMBED_DIM", "2048"))
 
 LLM_RERANK_BASE_URL: str = os.getenv("LLM_RERANK_BASE_URL", "http://dobolyi.com:9004")
-LLM_RERANK_MODEL: str = os.getenv("LLM_RERANK_MODEL", "Qwen3-VL-Reranker-2B")
+LLM_RERANK_MODEL: str = os.getenv("LLM_RERANK_MODEL", "Qwen/Qwen3-VL-Reranker-2B")
 LLM_RERANK_API_KEY: str = os.getenv("LLM_RERANK_API_KEY", "")
 RERANK_ENABLED: bool = os.getenv("VR_RERANK_ENABLED", "false").lower() == "true"
 

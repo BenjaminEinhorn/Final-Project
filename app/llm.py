@@ -1,9 +1,9 @@
 """LLM service layer — OpenAI-compatible HTTP calls to the course servers.
 
 Four capabilities:
-- chat(): grounded Q&A / explainer generation (DeepSeek-V4-Flash on :9000)
+- chat(): grounded Q&A / explainer generation (Qwen3.6 on :9001; :9000 is reserved for Hermes)
 - vision_extract(): multimodal extraction from a rendered page image (Qwen3 on :9001)
-- embed(): document/query embeddings via POST /v2/embed (Nemotron on :9002)
+- embed(): document/query embeddings via POST /v1/embeddings (Nemotron on :9002)
 - rerank(): optional query-document reranking (Qwen3-VL-Reranker on :9004)
 
 If a required API key is missing the module falls back to deterministic mock

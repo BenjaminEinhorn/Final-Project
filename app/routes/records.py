@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
@@ -260,14 +260,13 @@ async def preview_image(request: Request, record_id: str, db: Session = Depends(
     rec = patients.records_for(request, db, uid).filter(Record.id == record_id).first()
     if not rec:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found")
-    path = storage.resolve_file(uid, rec.stored_name)
+    raw = storage.read_file(uid, rec.stored_name)  # decrypted in memory, never a file path
     headers = {"Cache-Control": "no-store"}
     if rec.content_type in {"image/jpeg", "image/png"}:
-        return FileResponse(path, media_type=rec.content_type, headers=headers)
+        return Response(raw, media_type=rec.content_type, headers=headers)
     if rec.content_type == "application/pdf":
         try:
-            image = await run_in_threadpool(_render_page_png, storage.read_file(uid, rec.stored_name),
-                                            rec.content_type, 1600)
+            image = await run_in_threadpool(_render_page_png, raw, rec.content_type, 1600)
         except (IndexError, OSError, RuntimeError, ValueError):
             image = None
         if image:

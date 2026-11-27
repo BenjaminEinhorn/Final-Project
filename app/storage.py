@@ -156,7 +156,10 @@ def pdf_pages(uid: str, stored_name: str, *, include_empty: bool = False):
     import pymupdf
 
     try:
-        with pymupdf.open(resolve_file(uid, stored_name)) as document:
+        # Decrypt in memory: opening the path would hand PyMuPDF ciphertext, and the
+        # except below would turn that into an empty, silent result.
+        raw = read_file(uid, stored_name)
+        with pymupdf.open(stream=raw, filetype="pdf") as document:
             for number, page in enumerate(document, 1):
                 text = page.get_text(sort=True).strip()
                 if text or include_empty:

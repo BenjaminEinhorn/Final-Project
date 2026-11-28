@@ -636,3 +636,57 @@ def test_timeline_search_highlights_values_and_stays_private(client: TestClient)
     _login_new_user(client, "timeline3@b.com")
     r = client.get("/timeline?q=a1c")
     assert "metabolic_panel.pdf" not in r.text
+
+
+def test_timeline_search_covers_csv_lab_rows_and_indexed_pdf_text(client: TestClient):
+    # Seeded records have no extracted key_values: a CSV keeps its results as lab_rows and a
+    # PDF's text lives only in the search index (Chunk rows). Search must cover both.
+    import uuid
+
+    from app.db import Chunk, Record, SessionLocal
+
+    uid = _login_new_user(client, "timeline-seed@b.com")
+    rows = [{"DATE": f"20{y}-04-22T10:00:00Z", "PATIENT": "p1", "DESCRIPTION": "Hemoglobin A1c/Hemoglobin.total in Blood",
+             "VALUE": v, "UNITS": "%", "CODE": "4548-4", "ENCOUNTER": f"e{y}"} for y, v in (("17", "5.7"), ("24", "6.3"))]
+    rows.append({"DATE": "2024-04-22T10:00:00Z", "PATIENT": "p1", "DESCRIPTION": "Sodium [Moles/volume] in Blood",
+                 "VALUE": "140.1", "UNITS": "mmol/L", "CODE": "2947-0", "ENCOUNTER": "e24"})
+    db = SessionLocal()
+    try:
+        db.add(Record(user_id=uid, original_name="seed_labs.csv", stored_name=f"{uuid.uuid4().hex}.csv",
+                      content_type="text/csv", size_bytes=1, status="confirmed", record_type="lab",
+                      extracted_json={"title": "seed_labs", "record_type": "lab", "lab_rows": rows}))
+        pdf = Record(user_id=uid, original_name="seed_xray.pdf", stored_name=f"{uuid.uuid4().hex}.pdf",
+                     content_type="application/pdf", size_bytes=1, status="confirmed", record_type="imaging",
+                     doc_date="2026-09-18", extracted_json={"title": "seed_xray", "record_type": "imaging"})
+        db.add(pdf)
+        db.flush()
+        db.add(Chunk(record_id=pdf.id, chunk_index=0, source="PDF page 1", dim=0, embedding=b"",
+                     content="Chest X-ray report\nReason for imaging Cough and intermittent wheezing <b>."))
+        db.commit()
+    finally:
+        db.close()
+
+    # without a query nothing changes: no lab-row chips, no snippets
+    r = client.get("/timeline")
+    assert "seed_labs.csv" in r.text and "seed_xray.pdf" in r.text
+    assert 'data-match="true"' not in r.text and 'data-snippet="true"' not in r.text
+
+    # "a1c" matches the CSV lab rows; only the matching rows are shown, newest first, highlighted
+    r = client.get("/timeline?q=a1c")
+    assert "seed_labs.csv" in r.text and "seed_xray.pdf" not in r.text
+    assert "Showing 1 of 2 records" in r.text
+    chips = re.findall(r'data-match="true"[^>]*>([^<]+)<b class="font-semibold">([^<]+)</b>', r.text)
+    assert chips == [("2024-04-22 · Hemoglobin A1c/Hemoglobin.total in Blood: ", "6.3 %"),
+                     ("2017-04-22 · Hemoglobin A1c/Hemoglobin.total in Blood: ", "5.7 %")]
+    assert "Sodium" not in r.text
+
+    # a word that only exists in the indexed PDF text finds the PDF and shows an escaped snippet
+    r = client.get("/timeline?q=wheezing")
+    assert "seed_xray.pdf" in r.text and "seed_labs.csv" not in r.text
+    assert re.search(r'data-snippet="true">.*Cough and intermittent wheezing &lt;b&gt;\.', r.text)
+
+    # another account never matches this user's lab rows or document text
+    _login_new_user(client, "timeline-seed-other@b.com")
+    for q in ("a1c", "wheezing"):
+        r = client.get(f"/timeline?q={q}")
+        assert "seed_labs.csv" not in r.text and "seed_xray.pdf" not in r.text

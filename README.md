@@ -119,10 +119,10 @@ emergency card. All AI calls go to the course servers on dobolyi.com.
 | Team member | AI coding tools and models | Used for |
 | --- | --- | --- |
 | Jacob Appel | Claude Code (Claude Opus 5.5) | Timeline search, type/date filters, shareable filter links, lab-value highlighting and tests (Task 3); README updates; review of PR #1 |
-| Luis Alvarez | Claude (per commit co-author tags) | Visit-prep brief (Task 2) |
-| Vicente Sutil | Claude (per commit co-author tags) | Merges, encryption and fixes |
+| Luis Alvarez | Claude (Claude Opus 5.5) | Visit-prep brief (Task 2), record-confirmation bug fix, tests |
+| Vicente Sutil | Claude (per commit co-author tags) | Encryption at rest (Task 4), conflict resolution and merges, fixes |
 | Jose Gonzalez | To be confirmed | MVP build, emergency card, demo deck |
-| Benjamin Einhorn | To be confirmed | Family-member records, tech explanation tab |
+| Benjamin Einhorn | To be confirmed | Vector database for embeddings, hybrid search with reranking, family-member records, tech explanation tab |
 
 Commits made with an AI assistant carry a `Co-Authored-By` tag so the history shows
 where AI was used.

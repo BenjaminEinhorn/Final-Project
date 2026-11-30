@@ -82,3 +82,47 @@ synthetic seed data. Stretch goals (documented in the proposal): timeline search
 filters (done), visit-prep brief.
 
 See [SECURITY.md](./SECURITY.md) for the privacy & security posture.
+
+## Emergency card
+
+Open **Emergency card** (`/emergency`) to fill in the essentials an ER team needs
+(name, blood type, allergies, emergency contact and preferred hospital). The app then
+gives you:
+
+- a **QR code** that encodes a read-only link, not the card data itself. The link is
+  HMAC-signed, expires after 24 hours, and you can rotate it at any time;
+- a **public read-only card** at `/e/<token>` that opens without a login and is
+  audit-logged each time it is viewed;
+- a **lock-screen view** and downloadable **wallpaper PNGs** (iPhone and Android sizes)
+  with the QR in a clear area, plus QR-only PNGs and a print view;
+- a short guide to the phone's built-in Medical ID, the only place an app's details
+  can actually appear on the OS lock screen.
+
+For a scannable QR during a demo, set `VR_PUBLIC_BASE_URL` to an address other devices
+can reach (for example a tunnel URL); otherwise the link points at localhost.
+
+## Source app and what we built ourselves
+
+Our first design looked at **Salux**, an existing personal health-records app. The
+project proposal (submitted Oct 14, 2026) included screenshots of three Salux web
+screens: the dashboard, the records/timeline view, and the upload drop zone, with
+their capture date and source URLs. We used them only as layout references.
+
+Everything in this repository was written from scratch for this course, starting from
+an empty repo. Visit Ready's AI features are our own: vision-model extraction with a
+human review step, answers grounded only in your own records with citations, the
+plain-language explainer, the visit-prep brief, timeline search and filters, and the
+emergency card. All AI calls go to the course servers on dobolyi.com.
+
+## AI tools used to build this app
+
+| Team member | AI coding tools and models | Used for |
+| --- | --- | --- |
+| Jacob Appel | Claude Code (Claude Opus 5.5) | Timeline search, type/date filters, shareable filter links, lab-value highlighting and tests (Task 3); README updates; review of PR #1 |
+| Luis Alvarez | Claude (per commit co-author tags) | Visit-prep brief (Task 2) |
+| Vicente Sutil | Claude (per commit co-author tags) | Merges, encryption and fixes |
+| Jose Gonzalez | To be confirmed | MVP build, emergency card, demo deck |
+| Benjamin Einhorn | To be confirmed | Family-member records, tech explanation tab |
+
+Commits made with an AI assistant carry a `Co-Authored-By` tag so the history shows
+where AI was used.

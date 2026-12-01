@@ -277,3 +277,42 @@ def test_unreadable_key_or_file_is_logged_without_personal_data(client: TestClie
     logged = caplog.text + " ".join(key_logs)
     for secret in (rec.user_id, str(udir), rec.stored_name, "Jordan Morgan", "enc-log@b.com"):
         assert secret not in logged
+
+
+def test_dev_master_key_file_created_exclusively_with_0600(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    from cryptography.fernet import Fernet
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.delenv("VR_MASTER_KEY", raising=False)
+    monkeypatch.setenv("VR_SECURE_COOKIES", "false")
+    keyfile = tmp_path / "master_key"
+
+    # created with 0600 from the first byte: os.open() gets the mode, no chmod afterwards
+    modes = []
+    real_open = os.open
+
+    def recording_open(path, flags, mode=0o777, *args, **kwargs):
+        if str(path) == str(keyfile):
+            modes.append((flags & os.O_EXCL, mode))
+        return real_open(path, flags, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", recording_open)
+    first = config._master_key()
+    assert modes == [(os.O_EXCL, 0o600)]
+    assert stat.S_IMODE(keyfile.stat().st_mode) == 0o600
+
+    # race: another worker writes its key between our exists() check and our open()
+    keyfile.unlink()
+    winner = Fernet.generate_key()
+
+    def racing_open(path, flags, mode=0o777, *args, **kwargs):
+        if str(path) == str(keyfile) and not keyfile.exists():
+            keyfile.write_bytes(winner)
+        return real_open(path, flags, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", racing_open)
+    assert config._master_key() == winner  # we keep the winner's key instead of overwriting it
+    assert keyfile.read_bytes() == winner and first != winner

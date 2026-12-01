@@ -67,8 +67,14 @@ def _master_key() -> bytes:
             key = keyfile.read_text().strip().encode()
         else:
             key = Fernet.generate_key()
-            keyfile.write_bytes(key)
-            os.chmod(keyfile, 0o600)
+            try:
+                # O_EXCL + 0600 at creation (like encryption.user_key): never readable by others,
+                # and if two workers start at once only one key wins; the other reads it.
+                fd = os.open(keyfile, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(key)
+            except FileExistsError:
+                key = keyfile.read_text().strip().encode()
     try:
         Fernet(key)
     except (ValueError, TypeError) as e:  # fail closed on a malformed key

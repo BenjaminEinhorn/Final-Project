@@ -17,6 +17,7 @@ Design (see SECURITY.md, "File encryption at rest"):
 """
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 from datetime import datetime, timezone
@@ -26,6 +27,8 @@ from pathlib import Path
 from cryptography.fernet import Fernet, InvalidToken
 
 from . import config
+
+LOG = logging.getLogger("visitready.encryption")
 
 HEADER = b"VRENC1\n"
 KEY_FILE = "_dek.wrapped"
@@ -52,6 +55,9 @@ def unwrap_key(wrapped: bytes, kek: Fernet | None = None) -> bytes:
     try:
         return (kek or master()).decrypt(wrapped)
     except InvalidToken as e:
+        # No user id, path or file name in the log: only what an operator needs to act on.
+        LOG.warning("A per-user file key could not be unwrapped with the current master key. "
+                    "Check that VR_MASTER_KEY is the key these files were encrypted with.")
         raise KeyUnavailable("Per-user key cannot be unwrapped with the current master key") from e
 
 

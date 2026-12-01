@@ -245,3 +245,35 @@ def test_master_key_required_when_hosted_dev_key_warns_locally(tmp_path, monkeyp
     Fernet(key)  # valid
     assert (tmp_path / "master_key").read_bytes().strip() == key
     assert any("VR_MASTER_KEY is not set" in r.getMessage() and r.levelname == "WARNING" for r in caplog.records)
+
+
+def test_unreadable_key_or_file_is_logged_without_personal_data(client: TestClient, caplog):
+    signup(client, "enc-log@b.com")
+    record_id = _upload(client, "Jordan Morgan labs.pdf")
+    rec = _record(record_id)
+    udir = _disk_path(rec).parent
+
+    # the user's key was wrapped by a different master key (e.g. VR_MASTER_KEY changed)
+    other_master = Fernet(Fernet.generate_key())
+    original = (udir / encryption.KEY_FILE).read_bytes()
+    (udir / encryption.KEY_FILE).write_bytes(other_master.encrypt(Fernet.generate_key()))
+    with caplog.at_level("WARNING", logger="visitready"):
+        assert client.get(f"/records/{record_id}/file").status_code == 500
+        assert list(storage.pdf_pages(rec.user_id, rec.stored_name)) == []  # empty, but logged
+    key_logs = [r.getMessage() for r in caplog.records if r.name == "visitready.encryption"]
+    assert len(key_logs) == 2 and "could not be unwrapped with the current master key" in key_logs[0]
+
+    # a modified file is logged too
+    (udir / encryption.KEY_FILE).write_bytes(original)
+    blob = bytearray(_disk_path(rec).read_bytes())
+    blob[-5] ^= 0x01
+    _disk_path(rec).write_bytes(bytes(blob))
+    caplog.clear()
+    with caplog.at_level("WARNING", logger="visitready"):
+        assert client.get(f"/records/{record_id}/file").status_code == 500
+    assert any("failed its integrity check" in r.getMessage() for r in caplog.records)
+
+    # no personal data in any of these messages: no user id, directory, or file names
+    logged = caplog.text + " ".join(key_logs)
+    for secret in (rec.user_id, str(udir), rec.stored_name, "Jordan Morgan", "enc-log@b.com"):
+        assert secret not in logged

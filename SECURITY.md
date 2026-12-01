@@ -49,9 +49,19 @@ This document states what the app does and — equally important — what it del
   cannot open another user's files, and the key file is never servable as a record.
 - **Master key from the environment:** `VR_MASTER_KEY` (a Fernet key) wraps the user
   keys and is never used on documents directly. A malformed key stops the app at
-  startup. If unset (local dev only), a key is generated once into `data/master_key`
-  (0600) — that protects nothing against someone who copies the whole data folder, so
-  any shared or hosted deployment must set `VR_MASTER_KEY` in the host's secret store.
+  startup.
+  - **Hosted (HTTPS):** with `VR_SECURE_COOKIES=true` and no `VR_MASTER_KEY`, the app
+    **refuses to start** and prints how to generate the key. A key generated next to the
+    data protects nothing against someone who copies the data folder, and is lost on a
+    redeploy with a fresh disk, which would make every stored file unreadable.
+  - **Local development:** if unset, a key is generated once into `data/master_key` and
+    every start logs a warning. The file is created with `O_CREAT | O_EXCL` and mode 0600
+    (never readable by others; if two workers start at once, only one key is kept), the
+    same way per-user key files are created.
+- **Decryption failures are logged:** if a per-user key can't be unwrapped with the
+  current master key, or a stored file fails its integrity check, the request fails
+  closed and a warning is logged, so a wrong `VR_MASTER_KEY` doesn't just make chat and
+  search look empty. These messages contain no user id, path or file name.
 - **Plaintext stays in memory:** validation (size cap, magic bytes) runs on the upload
   before encryption; PDF rendering for the vision model and downloads decrypt in memory.
 - **Migration / back-compat:** files stored before this change (no header) still
@@ -102,7 +112,8 @@ This document states what the app does and — equally important — what it del
 
 ## Operational checklist (before any wider demo)
 
-1. Run behind TLS (e.g. Caddy/nginx) and set `VR_SECURE_COOKIES=true`.
+1. Run behind TLS (e.g. Caddy/nginx) and set `VR_SECURE_COOKIES=true`. With that flag
+   the app will not start until `VR_MASTER_KEY` is set (step 3).
 2. Set `VR_SECRET_KEY` to a long random value; rotate deliberately.
 3. Set `VR_MASTER_KEY` in the host secret store and keep an offline copy outside the
    data directory. **If the master key is lost, every stored file is unreadable.**

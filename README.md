@@ -79,18 +79,19 @@ uv run pytest tests/ -q
 MVP complete: auth, upload → AI extraction → review/confirm, grounded RAG chat with
 citations, plain-language explainer, timeline/dashboard UI, security hardening,
 synthetic seed data. Stretch goals (documented in the proposal): timeline search and
-filters (done), visit-prep brief.
+filters (done), visit-prep brief (done).
 
 See [SECURITY.md](./SECURITY.md) for the privacy & security posture.
 
 ## Emergency card
 
 Open **Emergency card** (`/emergency`) to fill in the essentials an ER team needs
-(name, blood type, allergies, emergency contact and preferred hospital). The app then
-gives you:
+(name, blood type, allergies, emergency contact and preferred hospital). The card adds
+your medications, conditions and most recent lab values from your confirmed records.
+The app then gives you:
 
 - a **QR code** that encodes a read-only link, not the card data itself. The link is
-  HMAC-signed, expires after 24 hours, and you can rotate it at any time;
+  HMAC-signed and expires after 24 hours;
 - a **public read-only card** at `/e/<token>` that opens without a login and is
   audit-logged each time it is viewed;
 - a **lock-screen view** and downloadable **wallpaper PNGs** (iPhone and Android sizes)
@@ -118,7 +119,7 @@ emergency card. All AI calls go to the course servers on dobolyi.com.
 
 | Team member | AI coding tools and models | Used for |
 | --- | --- | --- |
-| Jacob Appel | Claude Code (Claude Opus 5.5) | Timeline search, type/date filters, shareable filter links, lab-value highlighting and tests (Task 3); README updates; review of PR #1 |
+| Jacob Appel | Claude Code (Claude Opus 5.5 and Claude Fable 5.2) | Timeline search, type/date filters, shareable filter links, lab-value highlighting and tests (Task 3); README updates; review of PR #1 |
 | Luis Alvarez | Claude (Claude Opus 5.5) | Visit-prep brief (Task 2), record-confirmation bug fix, tests |
 | Vicente Sutil | Claude (per commit co-author tags) | Encryption at rest (Task 4), conflict resolution and merges, fixes |
 | Jose Gonzalez | To be confirmed | MVP build, emergency card, demo deck |

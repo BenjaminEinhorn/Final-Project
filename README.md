@@ -52,8 +52,10 @@ Open http://127.0.0.1:8000 and sign in with the demo account:
 offline mock mode, and AI answers are marked `[offline mode]`.
 
 **Warnings you can ignore:** a `FutureWarning` about the `fitz` API (from the PDF library)
-on every command, and, with newer versions of uv, a warning that `build_system.requires`
-does not contain your uv version.
+on every command; on your own computer, `VR_MASTER_KEY is not set: using the local
+development key` (expected locally; see [Running on a server](#running-on-a-server-https));
+and, with newer versions of uv, a warning that `build_system.requires` does not contain your
+uv version.
 
 ## Course API keys
 
@@ -75,11 +77,37 @@ LLM_RERANK_API_KEY=<course key>
   seeded without keys, add them and run `uv run python seed.py` again: it upgrades the
   embeddings without duplicating records.
 - `.env` is gitignored. Never commit it or paste the key anywhere else.
-- Files are encrypted with a key wrapped by `VR_MASTER_KEY`. Locally you can leave it unset
-  (a development key is created under `data/`). On any shared or hosted deployment it must
-  be set; see [SECURITY.md](./SECURITY.md).
+
+## Running on a server (HTTPS)
+
+On your own computer you don't need any of this. For a shared or hosted deployment, set
+these in the host's environment or secret store (not in a committed file):
+
+- `VR_SECURE_COOKIES=true`, so session cookies are only sent over HTTPS.
+- `VR_MASTER_KEY`, the key that protects every user's file-encryption key. With
+  `VR_SECURE_COOKIES=true` the app **refuses to start** without it and prints how to make one:
+
+  ```bash
+  uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+  ```
+
+  Keep a copy outside the `data/` folder and reuse the same key on every restart and
+  redeploy. **If the key is lost, every stored file becomes unreadable.**
+- `VR_SECRET_KEY`, a long random value that signs session cookies.
+
+Locally, when `VR_MASTER_KEY` is unset, the app creates a development key in
+`data/master_key` (readable only by you) and logs a warning on every start. See
+[SECURITY.md](./SECURITY.md) for details.
 
 ## Demo walkthrough
+
+**About the demo data:** every demo record is synthetic (generated with Synthea) and comes
+from the `demo/` folder. `seed.py` stores the records as already confirmed, with the files
+encrypted on disk, and skips vision extraction: their lab values come from the CSV rows and
+the PDF text, which the chat, "Find a specific detail" and the visit brief use. Running
+`seed.py` again doesn't duplicate records. If your `data/` folder was created before file
+encryption was added, run `uv run python scripts/encrypt_existing_files.py` (see
+[SECURITY.md](./SECURITY.md)).
 
 After signing in with the demo account:
 
@@ -96,9 +124,8 @@ After signing in with the demo account:
 4. **Summarize one record:** pick a file for a plain-language overview.
 5. **Prepare for a visit:** choose a provider type and a reason to get a cited one-page brief.
 6. **Upload a record** (Dashboard): try one of the synthetic PDFs in
-   `demo/synthea_patient_pdfs/`. Review the extracted fields and confirm. The seeded demo
-   records are stored without vision extraction, so the timeline's lab-value search finds
-   values from records you upload and confirm.
+   `demo/synthea_patient_pdfs/`. Review the extracted fields and confirm. The lab values
+   you confirm become searchable in the Health timeline, where matches are highlighted.
 7. **Health timeline, About you, Emergency card, Tech explanation:** the remaining menu
    sections. Tech explanation describes how answers are built.
 

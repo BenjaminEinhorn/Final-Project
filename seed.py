@@ -64,7 +64,7 @@ async def main() -> None:
                 if record is None:
                     raw = source.read_bytes()
                     stored = f"{uuid.uuid4().hex}{source.suffix}"
-                    (storage.user_dir(user.id) / stored).write_bytes(raw)
+                    storage.write_file(user.id, stored, raw)  # encrypted at rest
                     fields = {"title": source.stem, "record_type": kind}
                     document_date = None
                     if source == csv_path:

@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import csv
+import io
 import uuid
 from datetime import date
 from itertools import islice
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
@@ -262,11 +262,11 @@ async def review_page(request: Request, record_id: str, db: Session = Depends(ge
                 record_member_name=labels.get(rec.patient_id or "", "Me"))
 
 
-def _csv_head(path: Path) -> tuple[list[str], list[list[str]], bool]:
-    with path.open(encoding="utf-8-sig", newline="") as source:
-        reader = csv.reader(source)
-        header = next(reader, [])
-        rows = list(islice(reader, 6))
+def _csv_head(raw: bytes) -> tuple[list[str], list[list[str]], bool]:
+    """First rows of a stored lab CSV, from decrypted bytes (see storage.read_file)."""
+    reader = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""))
+    header = next(reader, [])
+    rows = list(islice(reader, 6))
     return header, rows[:5], len(rows) > 5
 
 
@@ -276,10 +276,10 @@ async def preview_page(request: Request, record_id: str, db: Session = Depends(g
     rec = patients.records_for(request, db, uid).filter(Record.id == record_id).first()
     if not rec:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found")
-    path = storage.resolve_file(uid, rec.stored_name)
+    storage.resolve_file(uid, rec.stored_name)  # 404 if the file is missing
     csv_head = None
     if rec.content_type == "text/csv":
-        csv_head = await run_in_threadpool(_csv_head, path)
+        csv_head = await run_in_threadpool(_csv_head, storage.read_file(uid, rec.stored_name))
     response = _tpl(request, "record_preview.html", rec=rec, csv_head=csv_head, current="dashboard")
     response.headers["Cache-Control"] = "no-store"
     return response

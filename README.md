@@ -223,7 +223,7 @@ emergency card. All AI calls go to the course servers on dobolyi.com.
 | Luis Alvarez | Claude (Claude Opus 5.5) | Visit-prep brief (Task 2), record-confirmation bug fix, tests |
 | Vicente Sutil | Claude desktop app + Claude Code (Claude Opus 5.5) | Encryption at rest (Task 4), conflict resolution and merges, fixes |
 | Jose Gonzalez | Claude (Claude Opus 5.5) | MVP build, emergency card, demo deck |
-| Benjamin Einhorn | To be confirmed | Vector database for embeddings, hybrid search with reranking, family-member records, tech explanation tab |
+| Benjamin Einhorn | Codex (Sol 6.2 Medium Reasoning) | Vector database for embeddings, hybrid search with reranking, family-member records, tech explanation tab |
 
 Commits by Jacob, Luis and Vicente carry a `Co-Authored-By` tag so the history shows
 where AI was used.

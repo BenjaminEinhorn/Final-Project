@@ -265,6 +265,13 @@
     if (prepPrint) prepPrint.addEventListener("click", function () { window.print(); });
   }
 
+  /* forms that ask before submitting (e.g. delete). The CSP blocks inline onsubmit handlers. */
+  document.querySelectorAll("form[data-confirm]").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+      if (!window.confirm(form.dataset.confirm)) e.preventDefault();
+    });
+  });
+
   /* emergency card: print button */
   document.querySelectorAll("#print-card").forEach(function (btn) {
     btn.addEventListener("click", function () { window.print(); });

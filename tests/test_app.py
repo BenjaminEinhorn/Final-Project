@@ -147,7 +147,10 @@ def test_upload_confirm_and_serve(client: TestClient):
     r = client.get("/timeline")
     assert "lab.pdf" in r.text
 
-    # delete
+    # delete asks first through app.js; the CSP would block an inline onsubmit handler
+    dashboard = client.get("/dashboard").text
+    assert f'action="/records/{record_id}/delete" data-confirm="Delete this record?"' in dashboard
+    assert not re.search(r"\son[a-z]+\s*=", dashboard)
     csrf = get_csrf(client, "/dashboard")
     r = client.post(f"/records/{record_id}/delete", data={"csrf_token": csrf}, follow_redirects=False)
     assert r.status_code == 303
@@ -704,3 +707,14 @@ def test_timeline_search_covers_csv_lab_rows_and_indexed_pdf_text(client: TestCl
     for q in ("a1c", "wheezing"):
         r = client.get(f"/timeline?q={q}")
         assert "seed_labs.csv" not in r.text and "seed_xray.pdf" not in r.text
+
+
+def test_templates_have_no_inline_event_handlers():
+    """The CSP has no 'unsafe-inline', so browsers ignore on*= handlers; wire them in app.js."""
+    from pathlib import Path
+
+    templates = Path(__file__).resolve().parent.parent / "app" / "templates"
+    offenders = [f"{path.name}: {match.group(0).strip()}"
+                 for path in sorted(templates.glob("*.html"))
+                 for match in re.finditer(r"\son[a-z]+\s*=", path.read_text(encoding="utf-8"))]
+    assert offenders == []

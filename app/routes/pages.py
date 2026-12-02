@@ -15,13 +15,15 @@ from starlette import status
 from starlette.concurrency import run_in_threadpool
 
 from .. import config, patient_context, patients, security, storage
-from ..db import Patient, PatientContext, Record, get_db
+from ..db import Chunk, Patient, PatientContext, Record, get_db
 
 router = APIRouter()
 
 # Same list the review form offers (app/templates/review.html).
 RECORD_TYPES = ("lab", "imaging", "prescription", "visit", "vaccine", "invoice", "other")
 MAX_QUERY_LEN = 100
+MAX_LAB_ROW_MATCHES = 6  # matching CSV rows shown on a timeline entry
+SNIPPET_CHARS = 70       # context on each side of a match in document text
 
 
 def _csrf(request: Request) -> str:
@@ -189,13 +191,53 @@ def _key_values(rec: Record) -> list[dict[str, Any]]:
     return out
 
 
-def _search_text(rec: Record) -> str:
-    """Everything a user might search for on one record, case-folded."""
+def _lab_rows(rec: Record) -> list[dict[str, Any]]:
+    """Lab rows of a CSV upload as {name, value, unit, date}, newest first; malformed rows skipped."""
+    rows = [row for row in (rec.extracted_json or {}).get("lab_rows") or []
+            if isinstance(row, dict) and row.get("DESCRIPTION")]
+    rows.sort(key=lambda row: str(row.get("DATE", "")), reverse=True)
+    return [{"name": row["DESCRIPTION"], "value": row.get("VALUE"), "unit": row.get("UNITS"),
+             "date": str(row.get("DATE", ""))[:10]} for row in rows]
+
+
+def _value_text(entry: dict[str, Any]) -> str:
+    return " ".join(str(entry.get(k) or "") for k in ("name", "value", "unit")).casefold()
+
+
+def _document_chunks(db: Session, records: list[Record]) -> dict[str, list[str]]:
+    """PDF page text already indexed for search (Chunk rows, which overlap a little), per record
+    id, in order. Never reads files."""
+    ids = [r.id for r in records if r.content_type == "application/pdf"]
+    if not ids:
+        return {}
+    texts: dict[str, list[str]] = {}
+    for chunk in (db.query(Chunk).filter(Chunk.record_id.in_(ids), Chunk.source.like("PDF page%"))
+                  .order_by(Chunk.record_id, Chunk.chunk_index)):
+        texts.setdefault(chunk.record_id, []).append(chunk.content)
+    return texts
+
+
+def _snippet(chunks: list[str], needle: str) -> str:
+    """A short, single-line excerpt around the first match of needle (case-insensitive).
+    Taken from one chunk, so the overlap between chunks is never shown twice."""
+    for text in chunks:
+        at = text.casefold().find(needle)
+        if at >= 0:
+            start, end = max(at - SNIPPET_CHARS, 0), min(at + len(needle) + SNIPPET_CHARS, len(text))
+            excerpt = " ".join(text[start:end].split())
+            return ("…" if start else "") + excerpt + ("…" if end < len(text) else "")
+    return ""
+
+
+def _search_text(rec: Record, document_text: str = "") -> str:
+    """Everything a user might search for on one record, case-folded: extracted fields,
+    CSV lab rows, and the PDF text already indexed for search."""
     ex = rec.extracted_json or {}
     parts: list[Any] = [rec.original_name, rec.provider, rec.record_type, ex.get("title"), ex.get("notes")]
     parts += list(ex.get("medications") or []) + list(ex.get("diagnoses") or [])
-    for kv in _key_values(rec):
+    for kv in _key_values(rec) + _lab_rows(rec):
         parts += [kv["name"], kv["value"], kv["unit"]]
+    parts.append(document_text)
     return " ".join(str(p) for p in parts if p).casefold()
 
 
@@ -224,6 +266,9 @@ async def timeline(
     if start and end and start > end:
         start, end = end, start
 
+    # Seeded/CSV records carry no extracted key_values, so search also covers CSV lab rows and
+    # the PDF text already indexed for search (loaded only when there is a query).
+    documents = _document_chunks(db, all_records) if needle else {}
     records = []
     for rec in all_records:
         day = _record_day(rec)
@@ -231,21 +276,28 @@ async def timeline(
             continue
         if (start and day < start) or (end and day > end):
             continue
-        if needle and needle not in _search_text(rec):
+        if needle and needle not in _search_text(rec, "\n".join(documents.get(rec.id, []))):
             continue
         records.append(rec)
 
-    key_values = {}
+    key_values, lab_matches, snippets = {}, {}, {}
     for rec in records:
         kvs = _key_values(rec)
         for kv in kvs:
-            text = " ".join(str(kv[k] or "") for k in ("name", "value", "unit")).casefold()
-            kv["match"] = bool(needle) and needle in text
+            kv["match"] = bool(needle) and needle in _value_text(kv)
         key_values[rec.id] = kvs
+        if needle:
+            rows = [row for row in _lab_rows(rec) if needle in _value_text(row)]
+            if rows:
+                lab_matches[rec.id] = {"rows": rows[:MAX_LAB_ROW_MATCHES],
+                                       "more": max(len(rows) - MAX_LAB_ROW_MATCHES, 0)}
+            elif not any(kv["match"] for kv in kvs) and rec.id in documents:
+                snippets[rec.id] = _snippet(documents[rec.id], needle)
 
     filters = {"q": query, "type": rtype,
                "from": start.isoformat() if start else "", "to": end.isoformat() if end else ""}
     return _tpl(request, "timeline.html", records=records, key_values=key_values, filters=filters,
+                lab_matches=lab_matches, snippets=snippets,
                 filters_active=any(filters.values()), ignored_dates=ignored_dates,
                 total=len(all_records), record_types=RECORD_TYPES, current="timeline",
                 **_patient_context(request, db, uid))

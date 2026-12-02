@@ -79,7 +79,7 @@ uv run pytest tests/ -q
 MVP complete: auth, upload → AI extraction → review/confirm, grounded RAG chat with
 citations, plain-language explainer, timeline/dashboard UI, security hardening,
 synthetic seed data. Stretch goals (documented in the proposal): timeline search and
-filters (done), visit-prep brief (done).
+filters (done), visit-prep brief.
 
 See [SECURITY.md](./SECURITY.md) for the privacy & security posture.
 
@@ -119,10 +119,10 @@ emergency card. All AI calls go to the course servers on dobolyi.com.
 
 | Team member | AI coding tools and models | Used for |
 | --- | --- | --- |
-| Jacob Appel | Claude Code (Claude Opus 5.5 and Claude Fable 5.2) | Timeline search, type/date filters, shareable filter links, lab-value highlighting and tests (Task 3); README updates; review of PR #1 |
+| Jacob Appel | Claude Code (Claude Opus 5.5 and Claude Fable 5.2) | Timeline search, type/date filters, shareable filter links, lab-value highlighting and tests (Task 3); README updates; reviews of PRs #1, #7 and #11 |
 | Luis Alvarez | Claude (Claude Opus 5.5) | Visit-prep brief (Task 2), record-confirmation bug fix, tests |
-| Vicente Sutil | Claude (Claude Opus 5.5) | Encryption at rest (Task 4), conflict resolution and merges, fixes |
-| Jose Gonzalez | To be confirmed | MVP build, emergency card, demo deck |
+| Vicente Sutil | Claude desktop app + Claude Code (Claude Opus 5.5) | Encryption at rest (Task 4), conflict resolution and merges, fixes |
+| Jose Gonzalez | Claude (Claude Opus 5.5) | MVP build, emergency card, demo deck |
 | Benjamin Einhorn | To be confirmed | Vector database for embeddings, hybrid search with reranking, family-member records, tech explanation tab |
 
 Commits by Jacob, Luis and Vicente carry a `Co-Authored-By` tag so the history shows

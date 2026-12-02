@@ -105,7 +105,7 @@
         <div class="flex items-center gap-2 text-xs">
           <a href="/records/{{ r.id }}/preview" class="text-slate-500 hover:text-teal-600 font-medium">Preview</a>
           <a href="/timeline#rec-{{ r.id }}" class="text-slate-500 hover:text-teal-600 font-medium">Timeline</a>
-          <form method="post" action="/records/{{ r.id }}/delete" onsubmit="return confirm('Delete this record?')">
+          <form method="post" action="/records/{{ r.id }}/delete" data-confirm="Delete this record?">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="text-rose-400 hover:text-rose-600 font-medium">Delete</button>
           </form>

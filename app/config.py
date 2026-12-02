@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import secrets
 from pathlib import Path
@@ -29,33 +30,55 @@ def _secret_key() -> str:
     return key
 
 
+MASTER_KEY_HELP = (
+    "Generate one with: python -c \"from cryptography.fernet import Fernet; "
+    "print(Fernet.generate_key().decode())\" and set it as VR_MASTER_KEY in the host's "
+    "secret store. Keep a copy outside the data directory: losing it makes every stored file "
+    "unreadable."
+)
+
+
 def _master_key() -> bytes:
     """Fernet key that wraps the per-user file keys (see app/encryption.py).
 
-    Production: set VR_MASTER_KEY in the host's secret store. Dev fallback: generate once
-    and persist under data/ (same pattern as the session secret). Losing this key makes
-    every stored file unreadable — back it up somewhere other than the data directory.
+    Hosted (VR_SECURE_COOKIES=true, i.e. behind HTTPS): VR_MASTER_KEY is required and the app
+    refuses to start without it, because a key generated next to the data it protects is lost
+    on a redeploy with a fresh disk. Local development: if unset, a key is generated once and
+    persisted under data/, with a warning on every start.
     """
     from cryptography.fernet import Fernet
 
     env = os.getenv("VR_MASTER_KEY")
     if env:
         key = env.strip().encode()
+    elif os.getenv("VR_SECURE_COOKIES", "false").lower() == "true":
+        raise RuntimeError(
+            "VR_MASTER_KEY is not set. VR_SECURE_COOKIES=true marks a hosted (HTTPS) deployment, "
+            "where the file-encryption key must come from the environment, not be generated "
+            "next to the data. " + MASTER_KEY_HELP
+        )
     else:
         keyfile = DATA_DIR / "master_key"
+        logging.getLogger("visitready").warning(
+            "VR_MASTER_KEY is not set: using the local development key in %s. This is fine on "
+            "your own computer only; any shared or hosted deployment must set VR_MASTER_KEY. %s",
+            keyfile, MASTER_KEY_HELP)
         if keyfile.exists():
             key = keyfile.read_text().strip().encode()
         else:
             key = Fernet.generate_key()
-            keyfile.write_bytes(key)
-            os.chmod(keyfile, 0o600)
+            try:
+                # O_EXCL + 0600 at creation (like encryption.user_key): never readable by others,
+                # and if two workers start at once only one key wins; the other reads it.
+                fd = os.open(keyfile, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(key)
+            except FileExistsError:
+                key = keyfile.read_text().strip().encode()
     try:
         Fernet(key)
     except (ValueError, TypeError) as e:  # fail closed on a malformed key
-        raise RuntimeError(
-            "VR_MASTER_KEY is not a valid Fernet key. Generate one with: "
-            "python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\""
-        ) from e
+        raise RuntimeError("VR_MASTER_KEY is not a valid Fernet key. " + MASTER_KEY_HELP) from e
     return key
 
 

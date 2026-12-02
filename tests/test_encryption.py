@@ -212,3 +212,107 @@ def test_encrypted_image_preview_returns_original_bytes(client: TestClient):
     r = client.get(f"/records/{record_id}/preview/image")
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"
     assert r.content == png
+
+
+# ------------------------------------------------ master key on hosted deployments -----
+
+
+def test_master_key_required_when_hosted_dev_key_warns_locally(tmp_path, monkeypatch, caplog):
+    from cryptography.fernet import Fernet
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.delenv("VR_MASTER_KEY", raising=False)
+
+    # hosted (HTTPS) without VR_MASTER_KEY: refuse to start, say how to fix it, create nothing
+    monkeypatch.setenv("VR_SECURE_COOKIES", "true")
+    with pytest.raises(RuntimeError, match="VR_MASTER_KEY is not set") as err:
+        config._master_key()
+    assert "Fernet.generate_key()" in str(err.value)
+    assert not (tmp_path / "master_key").exists()
+
+    # hosted with VR_MASTER_KEY: starts, no warning, no key file on disk
+    good = Fernet.generate_key()
+    monkeypatch.setenv("VR_MASTER_KEY", good.decode())
+    with caplog.at_level("WARNING", logger="visitready"):
+        assert config._master_key() == good
+    assert not caplog.records and not (tmp_path / "master_key").exists()
+
+    # local (no HTTPS) without VR_MASTER_KEY: dev key under data/, with a visible warning
+    monkeypatch.delenv("VR_MASTER_KEY")
+    monkeypatch.setenv("VR_SECURE_COOKIES", "false")
+    with caplog.at_level("WARNING", logger="visitready"):
+        key = config._master_key()
+    Fernet(key)  # valid
+    assert (tmp_path / "master_key").read_bytes().strip() == key
+    assert any("VR_MASTER_KEY is not set" in r.getMessage() and r.levelname == "WARNING" for r in caplog.records)
+
+
+def test_unreadable_key_or_file_is_logged_without_personal_data(client: TestClient, caplog):
+    signup(client, "enc-log@b.com")
+    record_id = _upload(client, "Jordan Morgan labs.pdf")
+    rec = _record(record_id)
+    udir = _disk_path(rec).parent
+
+    # the user's key was wrapped by a different master key (e.g. VR_MASTER_KEY changed)
+    other_master = Fernet(Fernet.generate_key())
+    original = (udir / encryption.KEY_FILE).read_bytes()
+    (udir / encryption.KEY_FILE).write_bytes(other_master.encrypt(Fernet.generate_key()))
+    with caplog.at_level("WARNING", logger="visitready"):
+        assert client.get(f"/records/{record_id}/file").status_code == 500
+        assert list(storage.pdf_pages(rec.user_id, rec.stored_name)) == []  # empty, but logged
+    key_logs = [r.getMessage() for r in caplog.records if r.name == "visitready.encryption"]
+    assert len(key_logs) == 2 and "could not be unwrapped with the current master key" in key_logs[0]
+
+    # a modified file is logged too
+    (udir / encryption.KEY_FILE).write_bytes(original)
+    blob = bytearray(_disk_path(rec).read_bytes())
+    blob[-5] ^= 0x01
+    _disk_path(rec).write_bytes(bytes(blob))
+    caplog.clear()
+    with caplog.at_level("WARNING", logger="visitready"):
+        assert client.get(f"/records/{record_id}/file").status_code == 500
+    assert any("failed its integrity check" in r.getMessage() for r in caplog.records)
+
+    # no personal data in any of these messages: no user id, directory, or file names
+    logged = caplog.text + " ".join(key_logs)
+    for secret in (rec.user_id, str(udir), rec.stored_name, "Jordan Morgan", "enc-log@b.com"):
+        assert secret not in logged
+
+
+def test_dev_master_key_file_created_exclusively_with_0600(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    from cryptography.fernet import Fernet
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.delenv("VR_MASTER_KEY", raising=False)
+    monkeypatch.setenv("VR_SECURE_COOKIES", "false")
+    keyfile = tmp_path / "master_key"
+
+    # created with 0600 from the first byte: os.open() gets the mode, no chmod afterwards
+    modes = []
+    real_open = os.open
+
+    def recording_open(path, flags, mode=0o777, *args, **kwargs):
+        if str(path) == str(keyfile):
+            modes.append((flags & os.O_EXCL, mode))
+        return real_open(path, flags, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", recording_open)
+    first = config._master_key()
+    assert modes == [(os.O_EXCL, 0o600)]
+    assert stat.S_IMODE(keyfile.stat().st_mode) == 0o600
+
+    # race: another worker writes its key between our exists() check and our open()
+    keyfile.unlink()
+    winner = Fernet.generate_key()
+
+    def racing_open(path, flags, mode=0o777, *args, **kwargs):
+        if str(path) == str(keyfile) and not keyfile.exists():
+            keyfile.write_bytes(winner)
+        return real_open(path, flags, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", racing_open)
+    assert config._master_key() == winner  # we keep the winner's key instead of overwriting it
+    assert keyfile.read_bytes() == winner and first != winner

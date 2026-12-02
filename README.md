@@ -182,3 +182,48 @@ FAISS and a reranker, CSV/PDF lab reconciliation, About you context, emergency c
 QR and lock-screen wallpaper, tech explanation tab, and file encryption at rest.
 
 See [SECURITY.md](./SECURITY.md) for the privacy & security posture.
+
+## Emergency card
+
+Open **Emergency card** (`/emergency`) to fill in the essentials an ER team needs
+(name, blood type, allergies, emergency contact and preferred hospital). The card adds
+your medications, conditions and most recent lab values from your confirmed records.
+The app then gives you:
+
+- a **QR code** that encodes a read-only link, not the card data itself. The link is
+  HMAC-signed and expires after 24 hours;
+- a **public read-only card** at `/e/<token>` that opens without a login and is
+  audit-logged each time it is viewed;
+- a **lock-screen view** and downloadable **wallpaper PNGs** (iPhone and Android sizes)
+  with the QR in a clear area, plus QR-only PNGs and a print view;
+- a short guide to the phone's built-in Medical ID, the only place an app's details
+  can actually appear on the OS lock screen.
+
+For a scannable QR during a demo, set `VR_PUBLIC_BASE_URL` to an address other devices
+can reach (for example a tunnel URL); otherwise the link points at localhost.
+
+## Source app and what we built ourselves
+
+Our first design looked at **Salux**, an existing personal health-records app. The
+project proposal (submitted Oct 14, 2026) included screenshots of three Salux web
+screens: the dashboard, the records/timeline view, and the upload drop zone, with
+their capture date and source URLs. We used them only as layout references.
+
+Everything in this repository was written from scratch for this course, starting from
+an empty repo. Visit Ready's AI features are our own: vision-model extraction with a
+human review step, answers grounded only in your own records with citations, the
+plain-language explainer, the visit-prep brief, timeline search and filters, and the
+emergency card. All AI calls go to the course servers on dobolyi.com.
+
+## AI tools used to build this app
+
+| Team member | AI coding tools and models | Used for |
+| --- | --- | --- |
+| Jacob Appel | Claude Code (Claude Opus 5.5 and Claude Fable 5.2) | Timeline search, type/date filters, shareable filter links, lab-value highlighting and tests (Task 3); README updates; reviews of PRs #1, #7 and #11 |
+| Luis Alvarez | Claude (Claude Opus 5.5) | Visit-prep brief (Task 2), record-confirmation bug fix, tests |
+| Vicente Sutil | Claude desktop app + Claude Code (Claude Opus 5.5) | Encryption at rest (Task 4), conflict resolution and merges, fixes |
+| Jose Gonzalez | Claude (Claude Opus 5.5) | MVP build, emergency card, demo deck |
+| Benjamin Einhorn | To be confirmed | Vector database for embeddings, hybrid search with reranking, family-member records, tech explanation tab |
+
+Commits by Jacob, Luis and Vicente carry a `Co-Authored-By` tag so the history shows
+where AI was used.

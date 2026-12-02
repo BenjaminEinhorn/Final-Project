@@ -40,6 +40,41 @@ This document states what the app does and — equally important — what it del
   the DB and render autoescaped.
 - Files stream back with `X-Content-Type-Options: nosniff`.
 
+**File encryption at rest (envelope encryption)** — `app/encryption.py`
+- Every uploaded file is encrypted before it is written to disk. On-disk format:
+  `VRENC1\n` header + a Fernet token (AES-128-CBC + HMAC-SHA256), so a modified or
+  swapped file is rejected on read (HTTP 500, no bytes returned) instead of served.
+- **Per-user data keys:** each user gets a random key, stored only in *wrapped* form
+  (encrypted with the master key) at `data/users/<uuid>/_dek.wrapped`. One user's key
+  cannot open another user's files, and the key file is never servable as a record.
+- **Master key from the environment:** `VR_MASTER_KEY` (a Fernet key) wraps the user
+  keys and is never used on documents directly. A malformed key stops the app at
+  startup.
+  - **Hosted (HTTPS):** with `VR_SECURE_COOKIES=true` and no `VR_MASTER_KEY`, the app
+    **refuses to start** and prints how to generate the key. A key generated next to the
+    data protects nothing against someone who copies the data folder, and is lost on a
+    redeploy with a fresh disk, which would make every stored file unreadable.
+  - **Local development:** if unset, a key is generated once into `data/master_key` and
+    every start logs a warning. The file is created with `O_CREAT | O_EXCL` and mode 0600
+    (never readable by others; if two workers start at once, only one key is kept), the
+    same way per-user key files are created.
+- **Decryption failures are logged:** if a per-user key can't be unwrapped with the
+  current master key, or a stored file fails its integrity check, the request fails
+  closed and a warning is logged, so a wrong `VR_MASTER_KEY` doesn't just make chat and
+  search look empty. These messages contain no user id, path or file name.
+- **Plaintext stays in memory:** validation (size cap, magic bytes) runs on the upload
+  before encryption; PDF rendering for the vision model and downloads decrypt in memory.
+- **Migration / back-compat:** files stored before this change (no header) still
+  download. `uv run python scripts/encrypt_existing_files.py` encrypts them in place
+  (atomic temp-file swap, idempotent, `--dry-run` available). It copies originals to
+  `data/backup_plaintext_<timestamp>/` first — that backup is plaintext: verify a few
+  downloads, then delete it.
+- **Key rotation path:** rotating the master key only requires re-wrapping the small
+  per-user key files, not re-encrypting documents (not automated yet).
+- **Not covered:** the SQLite database (extracted fields, RAG chunks, embeddings) is
+  not encrypted by this layer — it needs disk/volume encryption on the host. Seed
+  source PDFs in `data/seed_tmp/` are synthetic and stay plaintext.
+
 **Transport & headers**
 - Security headers on every response: CSP (`default-src 'self'`; Tailwind CDN allowed;
   no inline scripts), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
@@ -64,9 +99,10 @@ This document states what the app does and — equally important — what it del
 
 - **No real patient data.** Storage, logs, and audit trail are designed around synthetic
   data; don't point this at production PHI without a full HIPAA review.
-- **No at-rest encryption of files yet.** Files sit on the server disk with OS/disk
-  permissions. At-rest encryption (per-user envelope keys) is a documented next step —
-  flagged, not silently omitted.
+- **No application-level encryption of the database.** Uploaded files are encrypted
+  (see above), but extracted text and embeddings in SQLite rely on host disk
+  encryption. Field-level DB encryption would break the similarity search and is out
+  of scope for the prototype.
 - **No email/SMS verification, password reset, or MFA.** Auth is intentionally small;
   adding password-reset email flows widens the phishing surface for a class prototype.
 - **No sharing / multi-party access yet.** Out of scope per the proposal; permission
@@ -76,8 +112,14 @@ This document states what the app does and — equally important — what it del
 
 ## Operational checklist (before any wider demo)
 
-1. Run behind TLS (e.g. Caddy/nginx) and set `VR_SECURE_COOKIES=true`.
+1. Run behind TLS (e.g. Caddy/nginx) and set `VR_SECURE_COOKIES=true`. With that flag
+   the app will not start until `VR_MASTER_KEY` is set (step 3).
 2. Set `VR_SECRET_KEY` to a long random value; rotate deliberately.
-3. Keep `.env` out of git (already ignored); never commit keys.
-4. Re-run `uv run pytest tests/ -q` and the manual smoke flow before demos.
-5. Confirm the demo DB/data dir contain only synthetic content.
+3. Set `VR_MASTER_KEY` in the host secret store and keep an offline copy outside the
+   data directory. **If the master key is lost, every stored file is unreadable.**
+   After upgrading an existing deployment, run
+   `uv run python scripts/encrypt_existing_files.py`, verify downloads, then delete the
+   plaintext backup folder it reports.
+4. Keep `.env` out of git (already ignored); never commit keys.
+5. Re-run `uv run pytest tests/ -q` and the manual smoke flow before demos.
+6. Confirm the demo DB/data dir contain only synthetic content.

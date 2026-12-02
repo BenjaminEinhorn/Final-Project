@@ -1,9 +1,11 @@
 """Record routes: upload, AI extraction, review/confirm, file serving, delete."""
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
@@ -47,15 +49,18 @@ def _text_for_rag(extracted: dict | None, raw_text: str | None) -> str:
     return "\n".join(bits)
 
 
-def _render_page_png(path, content_type: str, max_dimension: int | None = None) -> bytes | None:
-    """First page of a PDF -> PNG bytes for the vision model; images pass through."""
+def _render_page_png(raw: bytes, content_type: str, max_dimension: int | None = None) -> bytes | None:
+    """First page of a PDF -> PNG bytes for the vision model; images pass through.
+
+    Works on decrypted bytes in memory, so plaintext never touches the disk.
+    """
     try:
         import fitz  # pymupdf
     except ImportError:
         return None
     if content_type != "application/pdf":
-        return path.read_bytes()
-    with fitz.open(path) as doc:
+        return raw
+    with fitz.open(stream=raw, filetype="pdf") as doc:
         page = doc[0]
         if max_dimension is not None:
             scale = min(150 / 72, max_dimension / max(page.rect.width, page.rect.height))
@@ -100,8 +105,8 @@ async def upload_record(
         return queue
 
     # Rendering + vision extraction (pages visible to the model only)
-    path = storage.resolve_file(uid, stored)
-    png = await run_in_threadpool(_render_page_png, path, ctype)
+    raw = storage.read_file(uid, stored)
+    png = await run_in_threadpool(_render_page_png, raw, ctype)
     if png:
         try:
             extracted = await llm.vision_extract(png, ctype, rec.original_name)
@@ -216,8 +221,8 @@ async def re_extract(request: Request, record_id: str, db: Session = Depends(get
     rec = _owned_record(db, uid, record_id)
     if rec.content_type == "text/csv":
         return RedirectResponse(f"/records/{record_id}/review", status_code=status.HTTP_303_SEE_OTHER)
-    path = storage.resolve_file(uid, rec.stored_name)
-    png = await run_in_threadpool(_render_page_png, path, rec.content_type)
+    raw = storage.read_file(uid, rec.stored_name)
+    png = await run_in_threadpool(_render_page_png, raw, rec.content_type)
     if png:
         try:
             extracted = await llm.vision_extract(png, rec.content_type, rec.original_name)
@@ -239,10 +244,15 @@ async def re_extract(request: Request, record_id: str, db: Session = Depends(get
 async def get_file(request: Request, record_id: str, db: Session = Depends(get_db)):
     uid = security.require_user(request)
     rec = _owned_record(db, uid, record_id)
-    path = storage.resolve_file(uid, rec.stored_name)
-    return FileResponse(path, media_type=rec.content_type,
-                        filename=rec.original_name,
-                        headers={"X-Content-Type-Options": "nosniff"})
+    raw = storage.read_file(uid, rec.stored_name)
+    # Same Content-Disposition FileResponse produced before files were encrypted.
+    name = rec.original_name
+    quoted = quote(name)
+    disposition = (f'attachment; filename*=utf-8\'\'{quoted}' if quoted != name
+                   else f'attachment; filename="{name}"')
+    return Response(content=raw, media_type=rec.content_type,
+                    headers={"X-Content-Type-Options": "nosniff",
+                             "Content-Disposition": disposition})
 
 
 @router.get("/records/{record_id}/preview/image")
@@ -251,13 +261,13 @@ async def preview_image(request: Request, record_id: str, db: Session = Depends(
     rec = patients.records_for(request, db, uid).filter(Record.id == record_id).first()
     if not rec:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found")
-    path = storage.resolve_file(uid, rec.stored_name)
+    raw = storage.read_file(uid, rec.stored_name)  # decrypted in memory, never a file path
     headers = {"Cache-Control": "no-store"}
     if rec.content_type in {"image/jpeg", "image/png"}:
-        return FileResponse(path, media_type=rec.content_type, headers=headers)
+        return Response(raw, media_type=rec.content_type, headers=headers)
     if rec.content_type == "application/pdf":
         try:
-            image = await run_in_threadpool(_render_page_png, path, rec.content_type, 1600)
+            image = await run_in_threadpool(_render_page_png, raw, rec.content_type, 1600)
         except (IndexError, OSError, RuntimeError, ValueError):
             image = None
         if image:

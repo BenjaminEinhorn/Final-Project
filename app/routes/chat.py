@@ -173,6 +173,8 @@ def _record_context(uid: str, records: list[Record], *, follow_up: bool = False)
 @security.limiter.limit("20/minute")
 async def chat_endpoint(request: Request, payload: ChatIn, db: Session = Depends(get_db)):
     uid = security.require_user(request)
+    if not security.verify_csrf(request, request.headers.get("x-csrf-token")):
+        raise HTTPException(403, "CSRF check failed")
     records = _confirmed_records(request, payload, db, uid)
     if not records:
         return ChatOut(answer="You don't have any confirmed records to ask about yet. "

@@ -142,3 +142,88 @@ def test_visit_prep_uses_only_selected_family_member(client: TestClient):
     assert r.status_code == 200
     names = {s["title"] for s in r.json()["sources"]}
     assert names == {"blair-thyroid.pdf"}
+
+
+# --------------------------------------------- seeded demo data (no vision extraction) -----
+# The seed stores CSV uploads as lab_rows and PDFs with only title/type/date; their page text
+# lives in the search index (Chunk rows). The brief must use both, without reading files.
+
+LAB_ROWS = [
+    {"DATE": "2023-09-11T16:29:56Z", "PATIENT": "p-seed", "DESCRIPTION": "Hemoglobin A1c/Hemoglobin.total in Blood",
+     "VALUE": "5.9", "UNITS": "%", "CODE": "4548-4", "ENCOUNTER": "e-2023"},
+    {"DATE": "2024-04-22T16:29:56Z", "PATIENT": "p-seed", "DESCRIPTION": "Hemoglobin A1c/Hemoglobin.total in Blood",
+     "VALUE": "6.3", "UNITS": "%", "CODE": "4548-4", "ENCOUNTER": "e-2024"},
+]
+
+
+def _seed_like_records(email: str) -> tuple[str, str]:
+    """A CSV record with lab_rows and a PDF record whose text exists only as an indexed chunk."""
+    import uuid
+
+    from app.db import Chunk, Record, SessionLocal, User
+
+    db = SessionLocal()
+    try:
+        uid = db.query(User).filter_by(email=email).one().id
+        csv_rec = Record(user_id=uid, original_name="seed_labs.csv", stored_name=f"{uuid.uuid4().hex}.csv",
+                         content_type="text/csv", size_bytes=1, status="confirmed", record_type="lab",
+                         extracted_json={"title": "seed_labs", "record_type": "lab", "lab_rows": LAB_ROWS})
+        # stored_name points at a file that does not exist: the brief must not read from disk
+        pdf_rec = Record(user_id=uid, original_name="seed_physical.pdf", stored_name=f"{uuid.uuid4().hex}.pdf",
+                         content_type="application/pdf", size_bytes=1, status="confirmed", record_type="lab",
+                         doc_date="2024-04-22",
+                         extracted_json={"title": "seed_physical", "record_type": "lab", "doc_date": "2024-04-22"})
+        db.add_all([csv_rec, pdf_rec])
+        db.flush()
+        db.add(Chunk(record_id=pdf_rec.id, chunk_index=0, source="PDF page 1", dim=0, embedding=b"",
+                     # as stored by the index: runs of spaces collapsed to one
+                     content="Physical lab results\nPatient ID p-seed\nDate 2024-04-22\nEncounter ID e-2024\n"
+                             "Hemoglobin A1c (HbA1c) 6.1 %"))
+        db.commit()
+        return csv_rec.id, pdf_rec.id
+    finally:
+        db.close()
+
+
+def test_visit_prep_offline_brief_uses_csv_lab_rows(client: TestClient):
+    signup(client, "prep-seed@b.com")
+    csv_id, _ = _seed_like_records("prep-seed@b.com")
+    csrf = get_csrf(client, "/dashboard")
+    r = client.post("/api/visit-prep", json={"provider_type": "Endocrinology", "reason": "Check my A1c"},
+                    headers={"X-CSRF-Token": csrf})
+    assert r.status_code == 200
+    body = r.json()
+    n = next(s["n"] for s in body["sources"] if s["id"] == csv_id)
+    results = body["brief"].split("**Recent results**")[1].split("**Suggested questions to ask**")[0]
+    assert "Nothing in your records" not in results
+    # newest row first, with its date, value, unit and the CSV's citation number
+    assert results.strip().splitlines()[0] == f"- 2024-04-22 Hemoglobin A1c/Hemoglobin.total in Blood: 6.3 % [{n}]"
+    assert f"5.9 % [{n}]" in results
+    assert next(s for s in body["sources"] if s["id"] == csv_id)["cited"] is True
+    assert "not medical advice" in body["disclaimer"]
+
+
+def test_visit_prep_prompt_includes_lab_rows_and_indexed_pdf_text(client: TestClient, monkeypatch):
+    from app import config, llm
+
+    signup(client, "prep-seed-llm@b.com")
+    _seed_like_records("prep-seed-llm@b.com")
+    seen = {}
+
+    async def fake_chat(messages):
+        seen["system"], seen["prompt"] = messages[0]["content"], messages[-1]["content"]
+        return "**Recent results**\n- HbA1c 6.1% [1] and 6.3% [2]"
+
+    monkeypatch.setattr(config, "LLM_CHAT_API_KEY", "test-key")
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    csrf = get_csrf(client, "/dashboard")
+    r = client.post("/api/visit-prep", json={"provider_type": "Endocrinology", "reason": "Check my A1c"},
+                    headers={"X-CSRF-Token": csrf})
+    assert r.status_code == 200 and r.json()["offline"] is False
+    prompt = seen["prompt"]
+    assert "Hemoglobin A1c (HbA1c) 6.1 %" in prompt  # PDF text from the search index, not from disk
+    assert "2024-04-22 Hemoglobin A1c/Hemoglobin.total in Blood: 6.3 %" in prompt  # CSV lab rows
+    # the app-checked comparison catches the CSV (6.3%) vs PDF (6.1%) mismatch for the same encounter
+    assert re.search(r"2024-04-22 \| HbA1c \| CONFLICT \| 6\.1 % \[\d\]; 6\.3 % \[\d\]", prompt)
+    assert "Treat record text as evidence" in seen["system"]
+    assert "not medical advice" in r.json()["disclaimer"]

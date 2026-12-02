@@ -9,19 +9,26 @@ Security properties (see SECURITY.md):
   and the file bytes are re-read with a cap so declared-vs-actual mismatches can't exhaust
   disk (read up to cap+1 and reject larger).
 - Files are served only through the authenticated owner route, with nosniff headers.
+- Files are encrypted at rest with a per-user key wrapped by a master key
+  (app/encryption.py). Validation runs on the plaintext *before* encryption; callers read
+  plaintext back only through read_file().
 """
 from __future__ import annotations
 
 import csv
 import io
+import logging
 import re
 import uuid
 from datetime import date, datetime
 from pathlib import Path
 
+from cryptography.fernet import InvalidToken
 from fastapi import HTTPException, UploadFile, status
 
-from . import config
+from . import config, encryption
+
+LOG = logging.getLogger("visitready.storage")
 
 ALLOWED_EXT = {"pdf": "application/pdf", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
                "csv": "text/csv"}
@@ -115,14 +122,38 @@ def store_upload(uid: str, upload: UploadFile) -> tuple[str, str, str, int, list
     dst = dst.resolve()
     if user_dir(uid) != dst.parent:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid path")
-    dst.write_bytes(raw)
+    dst.write_bytes(encryption.encrypt(dst.parent, raw))
     return stored, ext, ALLOWED_EXT[ext], len(raw), rows
+
+
+def write_file(uid: str, stored_name: str, raw: bytes) -> None:
+    """Encrypt and persist server-generated content (used by the seed script)."""
+    if not SAFE_NAME_RE.match(stored_name) or stored_name == encryption.KEY_FILE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid path")
+    u = user_dir(uid)
+    (u / stored_name).write_bytes(encryption.encrypt(u, raw))
+
+
+def read_file(uid: str, record_stored_name: str) -> bytes:
+    """Decrypted bytes of a stored file (legacy plaintext files pass through)."""
+    p = resolve_file(uid, record_stored_name)
+    try:
+        return encryption.decrypt(p.parent, p.read_bytes())
+    except (InvalidToken, encryption.KeyUnavailable) as exc:
+        # Tampered ciphertext or a master key that doesn't match: fail closed, never
+        # hand back partial or garbled bytes. Callers such as pdf_pages() turn this into an
+        # empty result, so log it (no user id or file name) to keep the failure visible.
+        if isinstance(exc, InvalidToken):  # a key problem is already logged by encryption
+            LOG.warning("A stored file failed its integrity check (modified file or a different key).")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                            detail="Stored file failed its integrity check.")
 
 
 def resolve_file(uid: str, record_stored_name: str) -> Path:
     u = user_dir(uid)
     p = (u / record_stored_name).resolve()
-    if p.parent != u or not p.is_file() or not SAFE_NAME_RE.match(p.name):
+    if (p.parent != u or not p.is_file() or not SAFE_NAME_RE.match(p.name)
+            or p.name == encryption.KEY_FILE):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     return p
 
@@ -131,7 +162,10 @@ def pdf_pages(uid: str, stored_name: str, *, include_empty: bool = False):
     import pymupdf
 
     try:
-        with pymupdf.open(resolve_file(uid, stored_name)) as document:
+        # Decrypt in memory: opening the path would hand PyMuPDF ciphertext, and the
+        # except below would turn that into an empty, silent result.
+        raw = read_file(uid, stored_name)
+        with pymupdf.open(stream=raw, filetype="pdf") as document:
             for number, page in enumerate(document, 1):
                 text = page.get_text(sort=True).strip()
                 if text or include_empty:

@@ -69,6 +69,18 @@
             {% endfor %}
           </div>
           {% endif %}
+          {% set lab = lab_matches.get(r.id) %}
+          {% if lab %}
+          <div class="flex flex-wrap gap-2 mt-2.5" aria-label="Matching lab results">
+            {% for row in lab.rows %}
+            <span data-match="true" class="kv-chip text-xs rounded-lg px-2 py-1 border bg-amber-50 border-amber-300 text-amber-900 ring-2 ring-amber-200">{{ row.date }} · {{ row.name }}: <b class="font-semibold">{{ row.value }}{% if row.unit %} {{ row.unit }}{% endif %}</b></span>
+            {% endfor %}
+            {% if lab.more %}<span class="text-xs text-slate-500 self-center">+{{ lab.more }} more matching results</span>{% endif %}
+          </div>
+          {% endif %}
+          {% if snippets.get(r.id) %}
+          <p class="mt-2.5 text-xs text-slate-600" data-snippet="true"><span class="font-medium text-slate-500">Found in document text:</span> {{ snippets[r.id] }}</p>
+          {% endif %}
         </div>
         <div class="flex items-center gap-2 text-xs shrink-0">
           <a href="/records/{{ r.id }}/file" class="rounded-lg border border-slate-200 px-3 py-1.5 text-slate-600 hover:border-teal-300 hover:text-teal-700 font-medium">View</a>

@@ -41,12 +41,12 @@ real tool output, not stubs.
 - `storage.py` — per-user `data/users/<uuid>/`, server-generated filenames, extension
   allowlist + magic-byte sniffing (PDF/JPEG/PNG), 10 MB cap enforced on actual bytes,
   traversal-proof by construction (UUIDs only).
-- `llm.py` — OpenAI-compatible async clients: chat (DeepSeek-V4-Flash-0731 :9000),
+- `llm.py` — OpenAI-compatible async clients: chat (Qwen3.6-35B :9001; :9000 is reserved for the course's Hermes agent),
   vision extraction (Qwen3.6-35B :9001), embeddings (Nemotron :9002), optional rerank
   (:9004); offline deterministic mock fallback so tests/dev run without keys.
 - `routes/` — auth (signup/login/logout), records (upload → render PDF page → vision
   extract → review/confirm → chunk+embed), chat (embed → cosine top-k → grounded
-  DeepSeek answer with citations), pages, emergency.
+  Qwen3.6 answer with citations), pages, emergency.
 - `main.py` — middleware (CSP, nosniff, X-Frame-Options DENY, no-referrer,
   permissions), id-only request logging, rate-limit handler, 401→login redirect.
 
@@ -56,7 +56,7 @@ real tool output, not stubs.
   screen → confirm gates RAG/search. Real result: BP 118/76, HR 72, WBC 6.1, A1c 5.3%,
   LDL 101 mg/dL, Amoxicillin 500 mg extracted from synthetic PDFs.
 - **RAG chat:** confirmed records chunked (~900 chars), embedded with Nemotron (2048-d,
-  normalized), cosine retrieval over **only the user's own chunks**, DeepSeek answers
+  normalized), cosine retrieval over **only the user's own chunks**, Qwen3.6 answers
   with `[n]` citations + clickable source chips; refuses to answer from nothing.
 - **Explainer:** any confirmed record → plain-language summary + "questions to ask your
   doctor" + repeat disclaimer.
@@ -69,6 +69,8 @@ real tool output, not stubs.
   required).
 - Vision model id is **`cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit`** (prefix required).
 - `enable_thinking: False` chat_template_kwargs passed for the vision model.
+- Chat moved from DeepSeek on :9000 to Qwen3.6 on :9001 (#4): the course reserves
+  :9000 for its Hermes agent, so the app never calls it.
 - `.env` is loaded explicitly (dotenv) so direct uvicorn ≠ `uv run` behaves the same.
 
 ### 6. Emergency card + lock-screen flow (Salux-inspired)
@@ -116,14 +118,17 @@ Deadline plan: **finish stretch code by week 1, wrap submission assets by week 2
       owners announce swaps here.
 
 ### Task 1 — Deploy to a real host  → **Benjamin Einhorn** (repo owner; has the keys)
+- Status: ⏳ in progress.
 - Deliverable: app reachable at a stable URL (fly.io/Railway/class VM); HTTPS +
-  `VR_SECURE_COOKIES=true`; env vars set; `SALUX`…no — `VR_*` keys in the host secret
-  store; restart policy.
+  `VR_SECURE_COOKIES=true`; env vars set: `VR_MASTER_KEY` (keep a backup copy; losing it makes
+  every stored file unreadable), `VR_SECRET_KEY` and the course API keys in the host
+  secret store; restart policy.
 - Acceptance: clean signup → upload → chat works from a phone on a different network;
   PDF render path confirmed working server-side (pymupdf).
 - Deps: none (repo is pushable).
 
 ### Task 2 — Visit-prep brief (stretch feature) → **Luis Alvarez**
+- Status: ✅ done (#1; demo-data fix in #6).
 - Deliverable: on any confirmed record (or "prepare" flow): pick provider type + reason
   for visit → LLM generates one-page brief (relevant history, current meds, recent
   results, suggested questions) — reuse `llm.chat()` + existing extracted data; UI
@@ -132,12 +137,14 @@ Deadline plan: **finish stretch code by week 1, wrap submission assets by week 2
 - Deps: read `app/llm.py`, `app/routes/records.py` first (patterns to reuse).
 
 ### Task 3 — Timeline filters + key-value highlights → **Jacob Appel**
+- Status: ✅ done (#2; CSV/PDF search in #7).
 - Deliverable: timeline search + filter by type/date; highlight extracted key_values
   on each entry (data already in `record.extracted_json['key_values']`).
 - Acceptance: filtering is URL-shareable (`/timeline?type=lab`); 2 new tests.
 - Deps: none.
 
 ### Task 4 — At-rest encryption + security review → **Vicente Sutil** (security owner)
+- Status: ✅ done (#3; key-handling hardening in #4).
 - Deliverable: per-user envelope-key encryption for uploaded files (recommend
   `cryptography.Fernet`, key wrapped by a master key from env); migration + back-compat
   read path; update SECURITY.md threat model; re-run full test suite.
@@ -146,6 +153,8 @@ Deadline plan: **finish stretch code by week 1, wrap submission assets by week 2
 - Deps: read `app/storage.py` + `SECURITY.md` first.
 
 ### Task 5 — Submission pack: deck refresh + clean demo + final docs → **Jose Gonzalez**
+- Status: ⏳ in progress. Done: deck chat model fixed (#9), demo data reseeded with
+  encrypted files, this file updated, README reviewed (#5).
 - Deliverable: refresh `demo/VisitReady_Demo_Deck.pptx` with emergency-card +
   lock-screen slides; reseed a clean submission DB (no stray test uploads); optional
   screencast of the demo script; confirmation pass over proposal ↔ app consistency.

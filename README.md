@@ -14,8 +14,8 @@ understandable health history.
 - **Prepare for a visit:** pick a provider type and a reason; get a one-page brief built
   from your confirmed records, with numbered citations.
 - **Health timeline & search:** confirmed records in one stream. Search names, providers,
-  notes, medications, diagnoses and extracted lab values; filter by record type and date;
-  matching lab values are highlighted. Every filtered view is a shareable link, e.g.
+  notes, medications, diagnoses, lab values (extracted fields and lab CSV rows) and PDF text;
+  filter by record type and date; matching lab values are highlighted. Every filtered view is a shareable link, e.g.
   `/timeline?type=lab` or `/timeline?q=a1c&from=2026-09-01`.
 - **About you, emergency card:** optional self-reported context the assistant can use, and a
   printable emergency card with a QR code and a lock-screen wallpaper.

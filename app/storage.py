@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import re
 import uuid
 from datetime import date, datetime
@@ -26,6 +27,8 @@ from cryptography.fernet import InvalidToken
 from fastapi import HTTPException, UploadFile, status
 
 from . import config, encryption
+
+LOG = logging.getLogger("visitready.storage")
 
 ALLOWED_EXT = {"pdf": "application/pdf", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
                "csv": "text/csv"}
@@ -136,9 +139,12 @@ def read_file(uid: str, record_stored_name: str) -> bytes:
     p = resolve_file(uid, record_stored_name)
     try:
         return encryption.decrypt(p.parent, p.read_bytes())
-    except (InvalidToken, encryption.KeyUnavailable):
+    except (InvalidToken, encryption.KeyUnavailable) as exc:
         # Tampered ciphertext or a master key that doesn't match: fail closed, never
-        # hand back partial or garbled bytes.
+        # hand back partial or garbled bytes. Callers such as pdf_pages() turn this into an
+        # empty result, so log it (no user id or file name) to keep the failure visible.
+        if isinstance(exc, InvalidToken):  # a key problem is already logged by encryption
+            LOG.warning("A stored file failed its integrity check (modified file or a different key).")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                             detail="Stored file failed its integrity check.")
 

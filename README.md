@@ -63,10 +63,12 @@ tests/           pytest suite (hermetic: temp DB + mock LLM)
 
 | Service | Endpoint | Model (default) |
 | --- | --- | --- |
-| Chat / explainer | `dobolyi.com:9000/v1/chat/completions` | `DeepSeek-V4-Flash-0731` |
+| Chat / explainer | `dobolyi.com:9001/v1/chat/completions` | `cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit` |
 | Vision extraction | `dobolyi.com:9001/v1/chat/completions` | `cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit` |
 | Embeddings | `dobolyi.com:9002/v1/embeddings` | `nvidia/Nemotron-3-Embed-1B-BF16` |
-| Rerank (optional) | `dobolyi.com:9004/rerank` | `Qwen3-VL-Reranker-2B` |
+| Rerank (optional) | `dobolyi.com:9004/rerank` | `Qwen/Qwen3-VL-Reranker-2B` |
+
+Port 9000 is reserved for the course's Hermes agent, so the app never calls it.
 
 ## Tests
 
